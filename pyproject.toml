@@ -1,0 +1,33 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mask-data"
+version = "0.1.0"
+description = "Yerel calisan KVKK odakli PDF ve XLSX maskeleme araci"
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+    "fastapi>=0.142,<0.143",
+    "openpyxl>=3.1,<4",
+    "PyMuPDF>=1.26,<2",
+    "python-multipart>=0.0.32,<0.1",
+    "uvicorn>=0.54,<0.55",
+    "zxing-cpp>=3.1,<4",
+]
+
+[project.optional-dependencies]
+dev = ["httpx>=0.28,<1"]
+build = ["pyinstaller>=6.16,<7"]
+
+[project.scripts]
+mask-data = "mask_data.cli:main"
+mask-data-desktop = "mask_data.desktop:main"
+mask-data-web = "mask_data.web:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+mask_data = ["static/*"]

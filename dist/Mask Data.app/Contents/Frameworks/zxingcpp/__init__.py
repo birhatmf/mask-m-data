@@ -1,0 +1,1 @@
+../../Resources/zxingcpp/__init__.py

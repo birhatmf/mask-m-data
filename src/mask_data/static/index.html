@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Mask Data — Klinik belge maskeleme</title>
+  <meta name="description" content="Hastane raporlarındaki kimlik ve iletişim verilerini yerel olarak maskeleyin.">
+  <link rel="stylesheet" href="/static/app.css">
+  <script src="/static/app.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="Mask Data ana sayfa">
+      <span class="brand-mark" aria-hidden="true"><span></span></span>
+      <span>MASK DATA</span>
+    </a>
+    <div class="local-badge">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.6 2.8 8.8 7 10 4.2-1.2 7-5.4 7-10V6l-7-3Zm0 2.2L17 7v4c0 3.5-2 6.7-5 7.8C9 17.7 7 14.5 7 11V7l5-1.8Zm-1 3.3h2v3h3v2h-3v3h-2v-3H8v-2h3v-3Z"/></svg>
+      Yalnızca bu bilgisayarda
+    </div>
+  </header>
+
+  <main class="shell">
+    <section class="intro" aria-labelledby="page-title">
+      <p class="eyebrow">Klinik belge güvenliği</p>
+      <h1 id="page-title">Hasta kimliğini çıkar.<br><span class="redacted-word">Raporu koru.</span></h1>
+      <p class="lead">PDF ve Excel hastane belgelerindeki kimlik, iletişim ve kayıt numaralarını geri döndürülemez biçimde maskeler.</p>
+
+      <div class="clinical-scope">
+        <h2>Hastane profili</h2>
+        <ul>
+          <li><span class="scope-dot remove"></span><span><strong>Kaldırılır</strong>TCKN, ad-soyad, doğum bilgisi, yaş, cinsiyet, adres ve iletişim</span></li>
+          <li><span class="scope-dot remove"></span><span><strong>Kaldırılır</strong>Protokol, dosya, rapor, erişim ve sigorta numarası; PDF’de QR ve barkodlar</span></li>
+          <li><span class="scope-dot keep"></span><span><strong>Korunur</strong>Tanı, bulgu, ilaç, laboratuvar sonucu ve doktor bilgisi</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="workspace" aria-labelledby="upload-title">
+      <div class="workspace-head">
+        <div>
+          <p class="step">01 / BELGE SEÇ</p>
+          <h2 id="upload-title">Raporu güvenli kopyaya dönüştür</h2>
+        </div>
+        <span class="format-pill">PDF · XLSX</span>
+      </div>
+
+      <div id="error-summary" class="message error" role="alert" tabindex="-1" hidden>
+        <strong>Belge işlenemedi</strong>
+        <p id="error-text"></p>
+      </div>
+
+      <form id="mask-form" enctype="multipart/form-data" novalidate>
+        <label class="dropzone" id="dropzone" for="file-input">
+          <input id="file-input" name="file" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+          <span class="upload-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M12 3 7.5 7.5 9 9l2-2v7h2V7l2 2 1.5-1.5L12 3ZM5 13v6h14v-6h2v8H3v-8h2Z"/></svg>
+          </span>
+          <span class="drop-title">Dosyayı buraya bırakın</span>
+          <span class="drop-copy">veya bilgisayarınızdan seçin</span>
+          <span class="drop-meta">Metin katmanlı PDF ya da XLSX · En fazla 50 MB</span>
+        </label>
+        <div class="selected-file" id="selected-file" aria-live="polite" hidden>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H6V2Zm2 2v16h9V8h-4V4H8Zm7 1.4V6h.6L15 5.4Z"/></svg>
+          <span><strong id="file-name"></strong><small id="file-size"></small></span>
+          <button type="button" id="clear-file">Kaldır</button>
+        </div>
+        <button class="primary-action" id="submit-button" type="submit" disabled>
+          <span>Kimlik verilerini maskele</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 5 7 7-7 7-1.4-1.4 4.6-4.6H4v-2h12.2l-4.6-4.6L13 5Z"/></svg>
+        </button>
+      </form>
+
+      <div class="processing" id="processing" aria-live="polite" hidden>
+        <div class="scan-track" aria-hidden="true"><span></span></div>
+        <strong>Belge taranıyor ve güvenli kopya hazırlanıyor</strong>
+        <p>Kimlik alanları bulunuyor, kalıcı olarak kaldırılıyor ve çıktı yeniden kontrol ediliyor.</p>
+      </div>
+
+      <div class="result" id="result" tabindex="-1" hidden>
+        <div class="result-title">
+          <span class="success-icon" aria-hidden="true">
+            <svg viewBox="0 0 24 24"><path d="M9.2 16.6 4.6 12l1.4-1.4 3.2 3.2L18 5l1.4 1.4-10.2 10.2Z"/></svg>
+          </span>
+          <div><p class="step">02 / TAMAMLANDI</p><h2>Maskelenmiş kopya hazır</h2></div>
+        </div>
+        <div class="result-stats">
+          <div><strong id="redacted-count">0</strong><span>maskelenen alan</span></div>
+          <div><strong id="entity-count">0</strong><span>veri kategorisi</span></div>
+        </div>
+        <ul class="entity-list" id="entity-list" aria-label="Maskelenen veri kategorileri"></ul>
+        <a class="download-action" id="download-link" href="#" download>
+          Güvenli dosyayı indir
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10l3.5-3.5 1.4 1.4-5.9 5.9-5.9-5.9 1.4-1.4L11 13V3ZM5 19h14v2H5v-2Z"/></svg>
+        </a>
+        <p class="review-note">Paylaşmadan önce siyah alanları ve klinik içeriği son kez gözle kontrol edin.</p>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <p>Yüklenen belge geçici çalışma alanında işlenir ve yanıt tamamlanınca silinir.</p>
+    <p><strong>Sınır:</strong> Görüntü olarak taranmış PDF’ler OCR eklenene kadar güvenli biçimde reddedilir.</p>
+  </footer>
+</body>
+</html>
