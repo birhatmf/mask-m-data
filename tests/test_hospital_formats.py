@@ -42,7 +42,7 @@ class HospitalFormatsTests(unittest.TestCase):
             ("Hastanın Adı, Soyadı: AY*** ÖR*** Protokol/Dosya/İşlem No: 213 / 909090\nTC Kimlik: 12345678901", ["AY*** ÖR***", "213 / 909090", "12345678901"], ["Protokol/Dosya/İşlem No"]),
             ("Doğum Tarihi / Cinsiyeti / Yaş: 01.02.1990 / KADIN / 34\nRapor Tarihi: 19.05.2024", ["01.02.1990", "KADIN", "34"], ["19.05.2024"]),
             ("Cinsiyet / Doğ.Tar. / Yaş: Kadın / 01.02.1990 / 34", ["Kadın", "01.02.1990"], []),
-            ("Adı/Soyadı: Ayşe Örnek Doktor Adı Soyadı: Selim Hekim\nBulgular: Normal", ["Ayşe Örnek"], ["Selim Hekim", "Bulgular: Normal"]),
+            ("Adı/Soyadı: Ayşe Örnek Doktor Adı Soyadı: Selim Hekim\nBulgular: Normal", ["Ayşe Örnek", "Selim Hekim"], ["Bulgular: Normal"]),
             ("Adres: Örnek Mahallesi\nTest Sokak No: 12\nKadıköy / İstanbul\nTanı: Kontrol", ["Örnek Mahallesi", "Test Sokak", "Kadıköy"], ["Tanı: Kontrol"]),
             ("Hasta Adı Soyadı: Ayşe Örnek\n\nAyşe Örnek için kontrol önerildi.", ["Ayşe Örnek"], ["için kontrol önerildi."]),
             ("Doğum Tarihi: 1 Şubat 1990\nMuayene Tarihi: 19.05.2024", ["1 Şubat 1990"], ["19.05.2024"]),
@@ -56,7 +56,10 @@ class HospitalFormatsTests(unittest.TestCase):
                 for value in clinical:
                     self.assertIn(value, masked)
         clinical = "Tarih: 19.05.2024\nALT 37.8 U/L 5 - 45\nAlbümin 48,5 g/L 37 - 53\nKan Grubu: A Rh+\nDoktor Adı Soyadı: Selim Hekim\nLaboratuvar Ruhsat No: 502/02"
-        self.assertEqual(mask_text(clinical), clinical)
+        masked_clinical = mask_text(clinical)
+        for kept in ("Tarih: 19.05.2024", "ALT 37.8 U/L 5 - 45", "Kan Grubu: A Rh+", "Laboratuvar Ruhsat No: 502/02", "Doktor Adı Soyadı: [PROVIDER]"):
+            self.assertIn(kept, masked_clinical)
+        self.assertNotIn("Selim Hekim", masked_clinical)
 
     def test_pdf_columns_character_bounds_and_repetition(self):
         with tempfile.TemporaryDirectory() as directory:

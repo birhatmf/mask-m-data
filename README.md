@@ -6,6 +6,8 @@ kullanmaz.
 
 ## Desteklenenler
 
+- Biçimler: metin katmanlı PDF, XLSX, DOCX, görüntü (JPG/PNG/TIFF/BMP/WebP) ve metin belgeleri (TXT/MD/CSV/TSV/JSON/HTML/RTF); görüntü ve taranmış PDF sayfaları Tesseract ile yerel OCR kullanır
+- Doktor/personel adı, sağlık kurumu/kuruluşu ve adres de kaldırılır; İngilizce alan adları (Patient Name, Doctor, Hospital, MRN, SSN) ve etiketsiz `HOSP...`/`DR...` numaraları, öykü yaşı (`46-year-old`) tanınır
 - TCKN: etiketsiz numaralarda kontrol basamakları; etiketli alanlarda hatalı veya yıldızlı numaralar da kaldırılır
 - E-posta, Türkiye cep/sabit hat ve 0850 telefonları (kurumsal numaralar da dahil)
 - `Adı/Soyadı`, `Hastanın Adı, Soyadı`, Türkçe/ASCII yazımlar, anne/baba/refakatçi/alıcı/verici adı
@@ -17,9 +19,11 @@ kullanmaz.
 - XLSX: görünür/gizli sayfalardaki hücreler, yorumlar, bağlantılar ve özellikler
 - Ham değer veya dosya adı içermeyen SHA-256 tabanlı işlem raporu
 
-Tahlil sonuçları, referans aralıkları, işlem/rapor tarihleri, tanı/bulgular ve açıkça
-doktor/kurum alanı olarak etiketlenmiş bilgiler korunur. Klinik yorumda kullanılacak
-yaş ve cinsiyet alanlarının da maskelendiğini dikkate alın.
+Tahlil sonuçları, referans aralıkları, tanı/bulgular ve işlem/rapor tarihleri
+korunur; doktor/personel adı, kurum ve açık adres bilgisi kaldırılır. İşlem/rapor
+tarihleri de dahil **tüm tarihleri** maskelemek için `MASK_DATA_MASK_ALL_DATES=1`
+ayarlayın. Klinik yorumda kullanılacak yaş ve cinsiyet alanlarının da maskelendiğini
+dikkate alın.
 
 Araştırılan rapor aileleri, alan eşleştirmeleri ve sınırlar:
 [Hastane formatları](docs/hospital-formats.md).
@@ -29,6 +33,14 @@ Araştırılan rapor aileleri, alan eşleştirmeleri ve sınırlar:
 ```bash
 python -m venv .venv
 .venv/bin/pip install -e .
+```
+
+Görüntü ve taranmış PDF maskelemesi için OCR, DOCX için Office eki gerekir; ayrıca
+sistemde Tesseract kurulu olmalıdır (`brew install tesseract tesseract-lang`,
+`apt install tesseract-ocr tesseract-ocr-tur`):
+
+```bash
+.venv/bin/pip install -e '.[ocr,office]'
 ```
 
 ## Masaüstü uygulaması
@@ -114,16 +126,39 @@ yanıt tamamlandıktan sonra silinir.
 ```bash
 .venv/bin/mask-data rapor.pdf --report rapor.report.json
 .venv/bin/mask-data liste.xlsx -o liste.masked.xlsx
+.venv/bin/mask-data tarama.jpg -o tarama.masked.jpg
+.venv/bin/mask-data rapor.docx -o rapor.masked.docx
+.venv/bin/mask-data notlar.md -o notlar.masked.md
 ```
 
-Çıktı yolu verilmezse kaynak dosyanın yanına `.masked.pdf` veya `.masked.xlsx`
-oluşturulur. Kaynak dosyanın üzerine yazılmaz.
+Çıktı yolu verilmezse kaynak dosyanın yanına `.masked.<uzantı>` oluşturulur. Kaynak
+dosyanın üzerine yazılmaz.
+
+## Loglama ve sorun giderme
+
+İşlem sırasında beklenmeyen bir hata oluşursa ayrıntı (istisna tipi ve tam yığın izi)
+yerel bir günlük dosyasına yazılır. Varsayılan konum `~/.mask-data/logs/mask-data.log`
+olup 1 MB'ta döndürülür. Günlük **hiçbir zaman belge içeriğini veya alan değerlerini
+yazmaz**; yalnızca dosya yolları, istisna tipi ve yığın izi tutulur.
+
+| Ortam değişkeni | Etki |
+| --- | --- |
+| `MASK_DATA_LOG_FILE` | Günlük dosyasının yolu |
+| `MASK_DATA_LOG_DIR` | Varsayılan `mask-data.log` için klasör |
+| `MASK_DATA_LOG_LEVEL` | Dosyaya yazılan en düşük seviye (varsayılan `INFO`) |
+| `MASK_DATA_LOG_STDERR=1` | Kayıtları canlı olarak stderr'e de yaz |
+
+Masaüstü uygulamasında satır durumu `Hata` olduğunda detayda artık istisna tipi
+görünür; uçbirimde `--context-filter` hataları da istisna tipiyle yazılır. Komut
+satırında tam yığın izini ekrana almak için `--debug`, canlı günlük için
+`MASK_DATA_LOG_STDERR=1` kullanın.
 
 ## Güvenlik sınırı
 
-Taranmış PDF sayfaları şu an reddedilir; OCR olmadan güvenli biçimde işlenmiş
-sayılmaz. Kural tabanlı tespit kusursuz değildir ve çıktı paylaşılmadan önce insan
-kontrolünden geçirilmelidir. Sonraki teknik adım OCR ve Türkçe kişi/adres NER'idir.
+Taranmış PDF ve görüntüler yerel Tesseract OCR ile işlenir; düşük çözünürlük, el
+yazısı ve bozuk metin kaçabilir. Kural tabanlı tespit kusursuz değildir ve çıktı
+paylaşılmadan önce insan kontrolünden geçirilmelidir. Sonraki teknik adım Türkçe
+kişi/adres NER'idir.
 
 ## Test
 

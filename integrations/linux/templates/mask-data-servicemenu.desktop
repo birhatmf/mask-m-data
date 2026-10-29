@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Service
+MimeType=application/pdf;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.wordprocessingml.document;image/jpeg;image/png;image/tiff;image/bmp;image/webp;text/plain;text/markdown;text/csv;application/json;text/html;application/xml;application/rtf;
+Actions=maskDataFilter;
+X-KDE-Priority=TopLevel
+X-KDE-Protocols=file
+
+[Desktop Action maskDataFilter]
+Name=Mask Data ile filtrele
+Icon=document-encrypt
+Exec="__WRAPPER__" --context-filter %F

@@ -16,6 +16,10 @@ PDF düzenini kullandığı anlamına gelmez.
 
 ## Teknik davranış
 
+- Desteklenen biçimler: metin katmanlı PDF, XLSX, DOCX, görüntü (JPG/PNG/TIFF/BMP/WebP)
+  ve metin belgeleri (TXT/MD/CSV/TSV/JSON/HTML/RTF). DOCX paragraf/tablo/üstbilgi
+  run'ları, CSV/JSON yapı korunarak, görüntü ve taranmış PDF sayfaları OCR kelime
+  kutuları düzeyinde maskelenir.
 - `Adı/Soyadı`, `Adı, Soyadı`, `Adı-Soyadı`, `ADI SOYADI`, `Patient Name` gibi
   yazımlar aynı kategoriye gider. Nokta, eğik çizgi, iki nokta, boşluk ve satır
   ayrımları desteklenir. Türkçe karakter dönüşümü özgün karakter konumlarını korur.
@@ -37,17 +41,21 @@ PDF düzenini kullandığı anlamına gelmez.
 
 ## Korunan içerik ve sınırlar
 
-Tahlil değerleri, referans aralıkları, bulgular/tanı, rapor/tetkik tarihleri ve açık
-doktor/kurum etiketleri korunur. Yaş ve cinsiyet varsayılan olarak kaldırılır.
+Tahlil değerleri, referans aralıkları, bulgular/tanı ve rapor/tetkik tarihleri korunur.
+Doktor/personel adı, sağlık kurumu ve açık adres kaldırılır; yaş ve cinsiyet varsayılan
+olarak kaldırılır. `MASK_DATA_MASK_ALL_DATES=1` ile işlem/rapor tarihleri dahil tüm
+tarihler maskelenir. Etiketsiz `HOSP...`/`DR...` kayıt numaraları ve `46-year-old` gibi
+öykü yaşı ifadeleri de yakalanır.
 Etiketli adresler sonraki bilinen alan veya boş satıra kadar, en çok üç satır alınır.
 
 Regex tüm olası belgelerde eksiksiz kişisel veri tespiti sağlayamaz. İlk kez serbest
 metinde geçen etiketsiz kişi/adresler, alışılmadık alan adları, el yazısı, fotoğraf
 içindeki bilgiler, bozuk metin katmanı ve okunamayan kodlar kaçabilir. Satır/sütun
 eşleştirmesi yatay, yakın hizalı alanlar içindir; düzensiz/üst üste gelen yerleşimler
-ayrı şablon veya inceleme gerektirir. Tam görüntü sayfaları OCR olmadığından
-reddedilir; metin ve taranmış içeriğin karışık olduğu sayfalarda görüntüdeki yazılar
-çözümlenmez. Sonuç tam anonimleştirme veya otomatik KVKK uygunluğu beyanı değildir.
+ayrı şablon veya inceleme gerektirir. Tam görüntü sayfaları ve görüntü dosyaları
+yerel Tesseract OCR ile işlenir; OCR hataları, düşük DPI ve el yazısı kaçabilir. Metin
+ve taranmış içeriğin karışık olduğu sayfalarda görüntüdeki yazılar OCR'a dahil edilir.
+Sonuç tam anonimleştirme veya otomatik KVKK uygunluğu beyanı değildir.
 
 ## İncelenen birincil kaynaklar
 

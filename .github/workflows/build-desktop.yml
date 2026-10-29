@@ -1,0 +1,47 @@
+name: Desktop paketleri
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-latest
+            artifact: mask-data-macos
+            output: dist/Mask Data.app
+          - os: windows-latest
+            artifact: mask-data-windows
+            output: dist/MaskData
+          - os: ubuntu-latest
+            artifact: mask-data-linux
+            output: dist/MaskData
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Sistem bağımlılıkları (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y python3-tk tesseract-ocr tesseract-ocr-tur
+      - name: Sistem bağımlılıkları (macOS)
+        if: runner.os == 'macOS'
+        run: brew install tesseract tesseract-lang
+      - name: Sistem bağımlılıkları (Windows)
+        if: runner.os == 'Windows'
+        run: choco install tesseract --no-progress
+      - name: Bağımlılıkları kur
+        run: python -m pip install --upgrade pip ".[build]"
+      - name: Uygulamayı paketle
+        run: pyinstaller --noconfirm --clean packaging/MaskData.spec
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.output }}
+          if-no-files-found: error

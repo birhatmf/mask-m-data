@@ -33,6 +33,15 @@ const labels = {
 
 let chosenFile = null;
 let downloadUrl = null;
+let supportedExtensions = new Set(["pdf", "xlsx", "docx", "jpg", "jpeg", "png", "tiff", "tif", "bmp", "webp", "txt", "md", "csv", "tsv", "json", "html", "xml", "rtf"]);
+
+fetch("/formats")
+  .then((response) => response.json())
+  .then((data) => {
+    supportedExtensions = new Set(data.extensions.map((extension) => extension.replace(/^\./, "")));
+    input.accept = data.accept;
+  })
+  .catch(() => {});
 
 function humanSize(bytes) {
   if (bytes < 1024 * 1024) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -52,7 +61,7 @@ function clearError() {
 
 function validate(file) {
   const extension = file.name.toLowerCase().split(".").pop();
-  if (!["pdf", "xlsx"].includes(extension)) return "Yalnızca PDF veya XLSX dosyası seçin.";
+  if (!supportedExtensions.has(extension)) return "Desteklenmeyen dosya biçimi.";
   if (file.size === 0) return "Boş dosya işlenemez.";
   if (file.size > 50 * 1024 * 1024) return "Dosya 50 MB sınırını aşıyor.";
   return null;
@@ -138,9 +147,8 @@ form.addEventListener("submit", async (event) => {
     const blob = await response.blob();
     if (downloadUrl) URL.revokeObjectURL(downloadUrl);
     downloadUrl = URL.createObjectURL(blob);
-    const extension = chosenFile.name.toLowerCase().endsWith(".pdf") ? ".pdf" : ".xlsx";
     downloadLink.href = downloadUrl;
-    downloadLink.download = extension === ".pdf" ? "guvenli-hastane-raporu.pdf" : "guvenli-hastane-verisi.xlsx";
+    downloadLink.download = response.headers.get("X-Mask-Filename") || "guvenli-belge";
 
     const counts = decodeCounts(response.headers.get("X-Mask-Counts") || "e30=");
     document.querySelector("#redacted-count").textContent = response.headers.get("X-Mask-Redacted") || "0";

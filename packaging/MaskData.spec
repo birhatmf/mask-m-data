@@ -1,5 +1,6 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
+import shutil
 import sys
 
 from PyInstaller.utils.hooks import collect_all
@@ -7,13 +8,29 @@ from PyInstaller.utils.hooks import collect_all
 
 project_root = os.path.abspath(os.path.join(SPECPATH, ".."))
 zxing_data, zxing_binaries, zxing_hidden = collect_all("zxingcpp")
+pil_data, pil_binaries, pil_hidden = collect_all("PIL")
+
+datas = zxing_data + pil_data
+binaries = zxing_binaries + pil_binaries
+hiddenimports = zxing_hidden + pil_hidden + ["pytesseract", "docx"]
+
+# shortcut: bundles the build machine's Tesseract + language data; release builds
+# should ship a pinned tesseract binary per platform instead of the local one.
+tesseract = os.environ.get("MASK_DATA_TESSERACT_CMD") or shutil.which("tesseract")
+if tesseract:
+    binaries.append((tesseract, "."))
+    tessdata = os.path.abspath(os.path.join(os.path.dirname(tesseract), "..", "share", "tessdata"))
+    for language in ("tur", "eng"):
+        traineddata = os.path.join(tessdata, f"{language}.traineddata")
+        if os.path.exists(traineddata):
+            datas.append((traineddata, "tessdata"))
 
 a = Analysis(
     [os.path.join(project_root, "packaging", "desktop_entry.py")],
     pathex=[project_root],
-    binaries=zxing_binaries,
-    datas=zxing_data,
-    hiddenimports=zxing_hidden,
+    binaries=binaries,
+    datas=datas,
+    hiddenimports=hiddenimports,
 )
 pyz = PYZ(a.pure)
 exe = EXE(

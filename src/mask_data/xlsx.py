@@ -5,8 +5,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from .core import Finding, detect, label_kind, mask_text, report
-from .pdf import MaskingError
+from .core import Finding, MaskingError, detect, label_kind, mask_text, report
 
 
 def _labelled(sheet, row: int, column: int) -> bool:
@@ -97,5 +96,6 @@ def mask_xlsx(source: Path, output: Path) -> dict[str, object]:
     check.close()
     if remaining:
         output.unlink(missing_ok=True)
-        raise MaskingError("Çıktı doğrulaması başarısız oldu; güvenli olmayan çıktı silindi.")
+        kinds = ", ".join(sorted({finding.kind for finding in remaining}))
+        raise MaskingError(f"Çıktı doğrulaması başarısız ({len(remaining)} alan: {kinds}); güvenli olmayan çıktı silindi.")
     return report("xlsx", source, output, findings)

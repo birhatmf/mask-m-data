@@ -10,10 +10,71 @@ import pymupdf
 from fastapi.testclient import TestClient
 from openpyxl import Workbook, load_workbook
 
-from mask_data.core import detect, mask_text, valid_tckn
+from mask_data.core import Finding, detect, distinctive_value, mask_text, valid_tckn
 from mask_data.pdf import MaskingError, mask_pdf
 from mask_data.web import app
 from mask_data.xlsx import mask_xlsx
+
+
+class DistinctiveValueTests(unittest.TestCase):
+    def test_short_low_entropy_tokens_are_not_rescanned(self) -> None:
+        self.assertFalse(distinctive_value(Finding(0, 2, "IDENTIFIER", "AŞ")))
+        self.assertFalse(distinctive_value(Finding(0, 1, "SEX", "E")))
+        self.assertFalse(distinctive_value(Finding(0, 2, "AGE", "34")))
+        self.assertFalse(distinctive_value(Finding(0, 3, "PERSON", "Ali")))
+
+    def test_structured_values_are_rescanned(self) -> None:
+        self.assertTrue(distinctive_value(Finding(0, 11, "TCKN", "10000000146")))
+        self.assertTrue(distinctive_value(Finding(0, 6, "PATIENT_ID", "ABC123")))
+        self.assertTrue(distinctive_value(Finding(0, 11, "IDENTIFIER", "HOSP12345")))
+        self.assertTrue(distinctive_value(Finding(0, 16, "EMAIL", "ayse@example.com")))
+        self.assertTrue(distinctive_value(Finding(0, 11, "PERSON", "Ayşe Yılmaz")))
+
+
+def _build_table_pdf(page_rows):
+    document = pymupdf.open()
+    page = document.new_page(width=595, height=842)
+    for x, y, text in page_rows:
+        page.insert_text((x, y), text)
+    payload = document.tobytes()
+    document.close()
+    return payload
+
+
+class TableColumnTests(unittest.TestCase):
+    def test_every_value_in_a_name_column_is_redacted(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "tablo.pdf"
+            output = Path(directory) / "masked.pdf"
+            rows = [(50, 100, "Doktor Adi"), (300, 100, "Plan Saati"), (450, 100, "Ilac Adi")]
+            for index, (name, hour, drug) in enumerate(
+                [("ALI VELI", "09:00", "MAGNEZYUM"), ("AYSE KAYA", "10:00", "SODYUM KLORUR"), ("MEHMET DEMIR", "11:00", "POTASYUM")]
+            ):
+                y = 120 + index * 20
+                rows += [(50, y, name), (300, y, hour), (450, y, drug)]
+            source.write_bytes(_build_table_pdf(rows))
+
+            mask_pdf(source, output)
+
+            with pymupdf.open(output) as masked:
+                text = "\n".join(page.get_text() for page in masked)
+            for name in ("ALI VELI", "AYSE KAYA", "MEHMET DEMIR"):
+                self.assertNotIn(name, text)
+            for drug in ("MAGNEZYUM", "SODYUM KLORUR", "POTASYUM"):
+                self.assertIn(drug, text)
+
+    def test_name_appended_to_a_timestamp_is_redacted(self) -> None:
+        payload = _build_table_pdf([(50, 100, "12/08/2026 09:44:20ALI SAMED AYKILIC")])
+        with tempfile.TemporaryDirectory() as directory:
+            source = Path(directory) / "kayit.pdf"
+            output = Path(directory) / "masked.pdf"
+            source.write_bytes(payload)
+            mask_pdf(source, output)
+            with pymupdf.open(output) as masked:
+                text = "\n".join(page.get_text() for page in masked)
+        self.assertNotIn("SAMED", text)
+        self.assertNotIn("AYKILIC", text)
+        self.assertIn("09:44:20", text)
 
 
 class MaskDataTests(unittest.TestCase):
@@ -103,6 +164,11 @@ class MaskDataTests(unittest.TestCase):
             self.assertIn("Klinik belge güvenliği", home.text)
             self.assertIn("frame-ancestors 'none'", home.headers["Content-Security-Policy"])
             self.assertEqual(home.headers["Cache-Control"], "no-store")
+
+            formats = client.get("/formats").json()
+            self.assertIn(".docx", formats["extensions"])
+            self.assertIn(".png", formats["extensions"])
+            self.assertIn(".md", formats["extensions"])
 
             response = client.post(
                 "/mask",

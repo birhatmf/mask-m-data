@@ -27,10 +27,10 @@ class DesktopEntryTests(unittest.TestCase):
             root = Path(directory)
             pdf = root / "report.pdf"
             pdf.write_bytes(b"%PDF")
-            text = root / "notes.txt"
-            text.write_text("not supported")
+            other = root / "archive.zip"
+            other.write_text("not supported")
 
-            self.assertEqual(valid_input_files([pdf, text, root / "missing.pdf"]), [pdf.resolve()])
+            self.assertEqual(valid_input_files([pdf, other, root / "missing.pdf"]), [pdf.resolve()])
 
     def test_macos_quick_action_uses_automator_file_input_and_pdf_menu_filter(self):
         contents = (
@@ -49,7 +49,10 @@ class DesktopEntryTests(unittest.TestCase):
             workflow["workflowMetaData"]["serviceInputTypeIdentifier"],
             "com.apple.Automator.fileSystemObject",
         )
-        self.assertEqual(info["NSServices"][0]["NSSendFileTypes"], ["com.adobe.pdf"])
+        file_types = info["NSServices"][0]["NSSendFileTypes"]
+        self.assertIn("com.adobe.pdf", file_types)
+        self.assertIn("public.jpeg", file_types)
+        self.assertIn("org.openxmlformats.wordprocessingml.document", file_types)
 
 
 if __name__ == "__main__":
