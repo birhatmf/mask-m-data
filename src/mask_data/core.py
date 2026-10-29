@@ -147,17 +147,6 @@ ORG_SUFFIX = re.compile(
     r"HASTANES[İI]|TIP\s*MERKEZ[İI]|POL[İI]KL[İI]N[İI]Ğ[İI]|LABORATUVAR[I]?|MERKEZ[İI])(?!\w)",
     re.IGNORECASE,
 )
-STREET_ADDRESS = re.compile(
-    r"(?<!\w)\d{1,5}\s+(?:[A-ZÇĞİÖŞÜ][\wçğıöşü'’-]*\s+){0,4}"
-    r"(?:Street|St|Avenue|Ave|Road|Rd|Boulevard|Blvd|Lane|Ln|Drive|Court|Way|Place|Highway|Hwy|"
-    r"Sokak|Sok|Cadde|Cad|Mahalle|Mah)(?!\w)",
-    re.UNICODE,
-)
-CITY_STATE_ZIP = re.compile(
-    r"(?<!\w)[A-ZÇĞİÖŞÜ][\wçğıöşü'’-]+(?:\s+[A-ZÇĞİÖŞÜ][\wçğıöşü'’-]+)*,\s+"
-    r"(?:[A-Z]{2}|[A-ZÇĞİÖŞÜ][\wçğıöşü'’-]+)\s+\d{5}(?:-\d{4})?(?!\d)",
-    re.UNICODE,
-)
 
 
 def label_kind(text: str) -> str | None:
@@ -259,9 +248,9 @@ def _heuristic_findings(text: str) -> list[Finding]:
             start = head.start()
         if len(text[start:end].split()) >= 2 and "\n" not in text[start:end]:
             findings.append(Finding(start, end, "ORGANIZATION", text[start:end]))
-    for pattern in (STREET_ADDRESS, CITY_STATE_ZIP):
-        for match in pattern.finditer(text):
-            findings.append(Finding(match.start(), match.end(), "ADDRESS", match.group()))
+    from .addresses import find_addresses
+
+    findings += find_addresses(text)
     return findings
 
 
