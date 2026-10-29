@@ -136,8 +136,9 @@ class HospitalFormatsTests(unittest.TestCase):
             book.close()
             mask_xlsx(source, output)
             book = load_workbook(output)
-            for row in (1, 2, 3):
-                self.assertEqual(book.active.cell(row, 2).value, "[LABELLED_VALUE]")
+            self.assertEqual(book.active.cell(1, 2).value, "[PERSON]")
+            self.assertEqual(book.active.cell(2, 2).value, "[LABELLED_VALUE]")
+            self.assertEqual(book.active.cell(3, 2).value, "[LABELLED_VALUE]")
             self.assertEqual(book.active["B4"].value, 37.8)
             self.assertEqual(book.active["A4"].value, "ALT")
             book.close()

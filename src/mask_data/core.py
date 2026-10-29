@@ -326,9 +326,10 @@ def detect(text: str) -> list[Finding]:
     if MASK_ALL_DATES:
         findings += _matches(DATE_LIKE, text, "DATE")
     findings += _heuristic_findings(text)
-    from .names import find_names
+    from .names import find_caps_names, find_names
 
     findings += find_names(text)
+    findings += find_caps_names(text)
     # A labelled ID may look like a phone number; its explicit field wins.
     findings += [item for item in _matches(PHONE, text, "PHONE") if not any(item.start < other.end and other.start < item.end for other in findings)]
     return repeat_findings(text, _policy_merge(findings))

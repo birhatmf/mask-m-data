@@ -40,6 +40,7 @@ FIRST_NAMES = {
     # veri setinde sık geçen ek adlar
     "enes", "bahadır", "buse", "şimal", "aybüke", "habip", "aykut", "evrim",
     "utku", "yılmaz", "ilkay", "şenel", "sıla", "bülent", "sağlam",
+    "oğuzhan", "fevzi", "özgün", "cüneyt", "hüseyin", "sinem", "tuğçe",
 }
 
 DRUG_SUFFIXES = (
@@ -207,6 +208,97 @@ def find_names(text: str, min_score: int = 3) -> list[Finding]:
             key = " ".join(names).casefold()
             score = _score(names, key, text, normalized_text, window[0][1])
             if score < min_score:
+                continue
+            findings.append(
+                Finding(
+                    window[0][1],
+                    window[-1][2],
+                    "PERSON",
+                    text[window[0][1] : window[-1][2]],
+                )
+            )
+            used.update(range(index, index + size))
+            break
+    return findings
+
+
+# ---------------------------------------------------------------------------
+# Tümü büyük harf yazılmış isimler ("NURER AKBİLEK", "UZM.DR.NURER AKBİLEK").
+# İlaç/marka adları da büyük harf olduğundan negatif sözlük ve doz kontrolü
+# zorunlu; kaçakları yakalamak için unvan bağlamı ya da belge içi tekrar istenir.
+# ---------------------------------------------------------------------------
+
+CAPS_TOKEN = re.compile(r"[A-ZÇĞİÖŞÜ]{2,}")
+CAPS_CONTEXT = re.compile(r"(?i)(?:uzm|dr|prof|doç|doc|op|hekim|doktor)\.?\s*$")
+
+ADMIN_CAPS = {
+    "KARAR", "GRUP", "SÜRÜCÜ", "SURUCU", "OLUR", "TANI", "BULGU", "GÖZ",
+    "HASTALIKLARI", "HASTALIKLAR", "RAPOR", "RAPORU", "RAPORLARI", "SAĞLIK",
+    "SAGLIK", "BAKANLIĞI", "BAKANLIGI", "DEVLET", "HASTANESİ", "HASTANESI",
+    "HASTANE", "MERKEZ", "MERKEZİ", "ÖZEL", "OZEL", "BAŞVURU", "BASVURU",
+    "SAHİBİ", "SAHIBI", "İSTİRAHAT", "ISTIRAHAT", "KODU", "VARSA", "KISITLAMA",
+    "DÜZENLEYEN", "DUZENLEYEN", "KURULUŞU", "KURULUSU", "HİZMET", "HIZMET",
+    "AÇIKLAMALAR", "ACIKLAMALAR", "TARİH", "TARIH", "TARİHİ", "TARIHI", "NO",
+    "VE", "İLE", "ILE", "DAİR", "DAIR", "YÖNETMELİK", "YONETMELIK", "MADDE",
+    "EKLERİ", "SAYFA", "TIP", "TIBBİ", "TIBBI", "LABORATUVAR", "TEŞHİS",
+    "TESHIS", "MUAYENE", "HEKİM", "HEKIM", "HEKİMİ", "HEKIMI", "BRANŞ",
+    "BRANS", "ADI", "SOYADI", "SOYAD", "AD", "AİT", "AIT", "BİLGİ", "BILGI",
+    "İŞLEM", "ISLEM", "KAYIT", "SIRA", "PROTOKOL", "DOSYA", "ACİL", "ACIL",
+    "ADAYLARI", "ADAYLAR", "SÜRÜCÜLER", "KURULU", "KURUL", "DÜZENLENMESİNE",
+    "DUZENLENMESINE", "BİRİM", "BIRIM", "BÖLÜM", "BOLUM", "SERVİS", "SERVIS",
+    "POLİKLİNİK", "POLIKLINIK", "UZMAN", "DR", "PROF", "DOÇ", "DOC", "OP",
+    "UZM", "KULAK", "BURUN", "BOĞAZ", "BOGAZ", "DAHİLİYE", "DAHILIYE",
+    "CERRAHİ", "CERRAHI", "KARDİYOLOJİ", "KARDIYOLOJI", "NÖROLOJİ", "NOROLOJI",
+    "ORTOPEDİ", "ORTOPEDI", "ÜROLOJİ", "UROLOJI", "PSİKİYATRİ", "PSIKIYATRI",
+    "DERMATOLOJİ", "DERMATOLOJI", "FİZİK", "FIZIK", "TEDAVİ", "TEDAVI",
+    "REÇETE", "RECETE", "YÖNTEM", "YONTEM", "ENDİKASYON", "ENDIKASYON",
+    "AÇIKLAMA", "ACIKLAMA", "NOT", "NOTU", "DOKTOR", "DOKTORU", "BAŞKAN",
+    "BAŞKANI", "BAŞHEKİM", "BAŞHEKIM", "SAAT", "TANISI", "NOTLARI", "BT",
+    "MR", "USG", "EKG", "ICD", "SGK", "TC", "TCKN", "TIBBİ", "TIBBI",
+}
+_ADMIN_FOLDED = {normalize(word).casefold() for word in ADMIN_CAPS}
+
+
+def _bad_caps_token(token: str) -> bool:
+    folded = normalize(token).casefold()
+    return (
+        folded in _SENTENCE_FOLDED
+        or folded in _MEDICAL_FOLDED
+        or folded in _ADMIN_FOLDED
+    )
+
+
+def find_caps_names(text: str, min_repeat: int = 2) -> list[Finding]:
+    tokens = [(match.group(), match.start(), match.end()) for match in CAPS_TOKEN.finditer(text)]
+    if len(tokens) < 2:
+        return []
+    normalized_text = " ".join(normalize(text).casefold().split())
+    findings: list[Finding] = []
+    used: set[int] = set()
+
+    for index in range(len(tokens) - 1):
+        if index in used:
+            continue
+        for size in (2, 3):
+            window = tokens[index : index + size]
+            if len(window) < size:
+                continue
+            if not _contiguous(window):
+                continue
+            words = [token[0] for token in window]
+            if any(_bad_caps_token(word) for word in words):
+                continue
+            # "SEROQUEL 100" gibi ilaç+doz dizilerini ele; "AD SOYAD: 2. Grup"
+            # iki nokta üstünden sonra geldiği için reddedilmez.
+            after = text[window[-1][2] : window[-1][2] + 8]
+            if re.match(r"\s+\d", after):
+                continue
+            key = " ".join(normalize(word).casefold() for word in words)
+            before = text[max(0, window[0][1] - 22) : window[0][1]]
+            title = bool(CAPS_CONTEXT.search(before))
+            repeated = normalized_text.count(key) >= min_repeat
+            known = normalize(words[0]).casefold() in _FIRST_FOLDED
+            if not (title or repeated or known):
                 continue
             findings.append(
                 Finding(
