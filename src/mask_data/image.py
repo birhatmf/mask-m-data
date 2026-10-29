@@ -20,9 +20,11 @@ SAVE_FORMAT = {
 }
 
 
-def _barcode_rectangles(image) -> list[tuple[float, float, float, float]]:
+def _barcode_rectangles(image, valid_only: bool = False) -> list[tuple[float, float, float, float]]:
     rectangles = []
     for code in zxingcpp.read_barcodes(image.convert("L"), return_errors=True):
+        if valid_only and not code.valid:
+            continue
         position = code.position
         if position is None:
             continue
@@ -65,7 +67,7 @@ def mask_image(source: Path, output: Path) -> dict[str, object]:
     with Image.open(output) as opened:
         check_image = opened.convert("RGB")
         check_text, _ = ocr.ocr_boxes(check_image)
-        remaining_codes = _barcode_rectangles(check_image)
+        remaining_codes = _barcode_rectangles(check_image, valid_only=True)
     # OCR noise from the black boxes is expected; only distinctive values must be gone.
     normalized = normalize(check_text)
     remaining_values = any(

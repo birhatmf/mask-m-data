@@ -278,20 +278,35 @@ def _policy_merge(findings: list[Finding]) -> list[Finding]:
 
 
 def repeat_findings(text: str, findings: list[Finding]) -> list[Finding]:
-    """Also redact known full names/orgs/IDs in repeated headers and free text."""
-    known = {
-        (item.kind, item.value)
-        for item in findings
-        if (
-            item.kind in {"PERSON", "PROVIDER"}
-            and (len(item.value.split()) >= 2 or len(item.value.strip()) >= 4)
-        )
-        or (item.kind == "ORGANIZATION" and len(item.value.split()) >= 2)
-        or (item.kind in {"TCKN", "SSN", "PATIENT_ID", "IDENTIFIER"} and len(item.value) >= 6 and any(c.isdigit() for c in item.value))
-    }
+    """Also redact known full names/orgs/IDs in repeated headers and free text.
+
+    Person names also seed their individual tokens (>= 6 chars) so wrapped
+    surname continuations like "Girgin" are covered too. Full values are matched
+    case-insensitively; single tokens are matched case-sensitively so a surname
+    that is also a common word ("Sağlam") is not over-redacted in lowercase form.
+    """
+    known_full: set[tuple[str, str]] = set()
+    known_tokens: set[tuple[str, str]] = set()
+    for item in findings:
+        value = item.value.strip()
+        if item.kind in {"PERSON", "PROVIDER"}:
+            if len(value.split()) >= 2 or len(value) >= 4:
+                known_full.add((item.kind, value))
+            for token in normalize(value).split():
+                if len(token) >= 6:
+                    known_tokens.add((item.kind, token))
+        elif item.kind == "ORGANIZATION" and len(value.split()) >= 2:
+            known_full.add((item.kind, value))
+        elif item.kind in {"TCKN", "SSN", "PATIENT_ID", "IDENTIFIER"} and len(value) >= 6 and any(char.isdigit() for char in value):
+            known_full.add((item.kind, value))
+
     normalized = normalize(text)
-    for kind, value in known:
+    for kind, value in known_full:
         pattern = re.compile(r"(?<!\w)" + r"\s+".join(re.escape(part) for part in normalize(value).split()) + r"(?!\w)", re.IGNORECASE)
+        for match in pattern.finditer(normalized):
+            findings.append(Finding(match.start(), match.end(), kind, text[match.start():match.end()]))
+    for kind, token in known_tokens:
+        pattern = re.compile(r"(?<!\w)" + re.escape(token) + r"(?!\w)")
         for match in pattern.finditer(normalized):
             findings.append(Finding(match.start(), match.end(), kind, text[match.start():match.end()]))
     return _policy_merge(findings)
@@ -311,6 +326,9 @@ def detect(text: str) -> list[Finding]:
     if MASK_ALL_DATES:
         findings += _matches(DATE_LIKE, text, "DATE")
     findings += _heuristic_findings(text)
+    from .names import find_names
+
+    findings += find_names(text)
     # A labelled ID may look like a phone number; its explicit field wins.
     findings += [item for item in _matches(PHONE, text, "PHONE") if not any(item.start < other.end and other.start < item.end for other in findings)]
     return repeat_findings(text, _policy_merge(findings))

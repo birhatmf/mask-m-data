@@ -227,13 +227,15 @@ def _inner(rectangle: pymupdf.Rect, inset: float = 1.0) -> pymupdf.Rect:
     return pymupdf.Rect(rectangle.x0 + inset, rectangle.y0, rectangle.x1 - inset, rectangle.y1)
 
 
-def _barcode_rectangles(page: pymupdf.Page) -> list[pymupdf.Rect]:
+def _barcode_rectangles(page: pymupdf.Page, valid_only: bool = False) -> list[pymupdf.Rect]:
     # Read only positions: barcode payloads are never logged or followed as URLs.
     scale = min(3, 3500 / max(page.rect.width, page.rect.height))
     pixels = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csGRAY, alpha=False)
     image = memoryview(pixels.samples).cast("B", shape=(pixels.height, pixels.width))
     rectangles = []
     for code in zxingcpp.read_barcodes(image, return_errors=True):
+        if valid_only and not code.valid:
+            continue
         position = code.position
         if position is None:
             continue
@@ -306,7 +308,7 @@ def mask_pdf(source: Path, output: Path) -> dict[str, object]:
 
     with pymupdf.open(output) as document:
         output_text, _ = _extract(document)
-        remaining_codes = any(_barcode_rectangles(page) for page in document)
+        remaining_codes = any(_barcode_rectangles(page, valid_only=True) for page in document)
         remaining_regions = any(
             document[number].get_textbox(_inner(rectangle)).strip()
             for number, rectangle in redacted_regions

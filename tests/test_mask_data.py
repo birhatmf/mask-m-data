@@ -143,7 +143,7 @@ class MaskDataTests(unittest.TestCase):
             self.assertEqual(result["redacted"], 5)
             masked = load_workbook(output, data_only=False)
             hidden = masked.worksheets[0]
-            self.assertEqual(hidden["B1"].value, "[LABELLED_VALUE]")
+            self.assertEqual(hidden["B1"].value, "[PERSON]")
             self.assertEqual(hidden["B2"].value, "[LABELLED_VALUE]")
             self.assertEqual(hidden["B3"].value, "[TCKN]")
             self.assertEqual(hidden["B4"].value, "[EMAIL]")

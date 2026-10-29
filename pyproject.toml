@@ -27,6 +27,7 @@ build = ["pyinstaller>=6.16,<7", "pytesseract>=0.3,<1", "Pillow>=10", "python-do
 mask-data = "mask_data.cli:main"
 mask-data-desktop = "mask_data.desktop:main"
 mask-data-web = "mask_data.web:main"
+mask-data-bench = "mask_data.bench:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
