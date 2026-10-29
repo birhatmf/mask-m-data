@@ -47,11 +47,6 @@ olarak kaldırılır. `MASK_DATA_MASK_ALL_DATES=1` ile işlem/rapor tarihleri da
 tarihler maskelenir. Etiketsiz `HOSP...`/`DR...` kayıt numaraları ve `46-year-old` gibi
 öykü yaşı ifadeleri de yakalanır.
 Etiketli adresler sonraki bilinen alan veya boş satıra kadar, en çok üç satır alınır.
-Serbest metinde Türkiye adres formatları (Mah./Sok./Cad./Bulv./No:/Ada/Parsel/P.K./OSB/
-AVM/kampüs/marina/havalimanı/P.K./postrestant/pasaj vb.) tam kapsanır; ABD/Kanada/
-Avustralya-Yeni Zelanda, Birleşik Krallık-İrlanda ve Kıta Avrupası formatları ayırt edici
-posta kodu veya cadde türü + numara birlikte bulunduğunda maskelenir. Tahlil değerleri,
-dozlar ve yalnızca tarih içeren satırlar adres sayılmaz.
 
 Regex tüm olası belgelerde eksiksiz kişisel veri tespiti sağlayamaz. İlk kez serbest
 metinde geçen etiketsiz kişi/adresler, alışılmadık alan adları, el yazısı, fotoğraf
