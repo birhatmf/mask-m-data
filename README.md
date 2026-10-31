@@ -6,7 +6,7 @@ kullanmaz.
 
 ## Desteklenenler
 
-- Biçimler: metin katmanlı PDF, XLSX, DOCX, görüntü (JPG/PNG/TIFF/BMP/WebP) ve metin belgeleri (TXT/MD/CSV/TSV/JSON/HTML/RTF); görüntü ve taranmış PDF sayfaları Tesseract ile yerel OCR kullanır
+- Biçimler: metin katmanlı PDF, XLSX/XLSM/XLS, DOCX, görüntü (JPG/PNG/TIFF/BMP/WebP) ve metin belgeleri (TXT/MD/CSV/TSV/JSON/HTML/RTF); görüntü ve taranmış PDF sayfaları Tesseract ile yerel OCR kullanır
 - Doktor/personel adı, sağlık kurumu/kuruluşu ve adres de kaldırılır; İngilizce alan adları (Patient Name, Doctor, Hospital, MRN, SSN) ve etiketsiz `HOSP...`/`DR...` numaraları, öykü yaşı (`46-year-old`) tanınır
 - TCKN: etiketsiz numaralarda kontrol basamakları; etiketli alanlarda hatalı veya yıldızlı numaralar da kaldırılır
 - E-posta, Türkiye cep/sabit hat ve 0850 telefonları (kurumsal numaralar da dahil)

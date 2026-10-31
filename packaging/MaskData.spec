@@ -12,7 +12,7 @@ pil_data, pil_binaries, pil_hidden = collect_all("PIL")
 
 datas = zxing_data + pil_data
 binaries = zxing_binaries + pil_binaries
-hiddenimports = zxing_hidden + pil_hidden + ["pytesseract", "docx"]
+hiddenimports = zxing_hidden + pil_hidden + ["pytesseract", "docx", "xlrd", "xlwt"]
 
 # shortcut: bundles the build machine's Tesseract + language data; release builds
 # should ship a pinned tesseract binary per platform instead of the local one.

@@ -70,7 +70,7 @@ def _clear_properties(workbook) -> None:
         setattr(properties, field, "")
 
 
-def mask_xlsx(source: Path, output: Path) -> dict[str, object]:
+def mask_xlsx(source: Path, output: Path, keep_vba: bool = False, kind: str = "xlsx") -> dict[str, object]:
     source, output = source.resolve(), output.resolve()
     if source == output:
         raise MaskingError("Kaynak dosyanın üzerine yazılamaz; farklı bir çıktı yolu seçin.")
@@ -78,7 +78,7 @@ def mask_xlsx(source: Path, output: Path) -> dict[str, object]:
         raise MaskingError("Kaynak dosya bulunamadı.")
     output.parent.mkdir(parents=True, exist_ok=True)
 
-    workbook = load_workbook(source, keep_links=False)
+    workbook = load_workbook(source, keep_links=False, keep_vba=keep_vba)
     findings = _redact_cells(workbook)
     _clear_properties(workbook)
     workbook.save(output)
@@ -98,4 +98,9 @@ def mask_xlsx(source: Path, output: Path) -> dict[str, object]:
         output.unlink(missing_ok=True)
         kinds = ", ".join(sorted({finding.kind for finding in remaining}))
         raise MaskingError(f"Çıktı doğrulaması başarısız ({len(remaining)} alan: {kinds}); güvenli olmayan çıktı silindi.")
-    return report("xlsx", source, output, findings)
+    return report(kind, source, output, findings)
+
+
+def mask_xlsm(source: Path, output: Path) -> dict[str, object]:
+    """Makro içerebilen .xlsm dosyası; VBA korunarak maskelenir."""
+    return mask_xlsx(source, output, keep_vba=True, kind="xlsm")

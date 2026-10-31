@@ -8,9 +8,12 @@ from .docx import mask_docx
 from .image import mask_image
 from .pdf import mask_pdf
 from .textdoc import mask_text_file
-from .xlsx import mask_xlsx
+from .xls import mask_xls
+from .xlsx import mask_xlsm, mask_xlsx
 
 SHEET = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+XLS = "application/vnd.ms-excel"
+XLSM = "application/vnd.ms-excel.sheet.macroEnabled.12"
 WORD = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
 
 
@@ -27,6 +30,8 @@ class Format:
 FORMATS: dict[str, Format] = {
     ".pdf": Format(".pdf", mask_pdf, "application/pdf", "pdf", "rapor", (b"%PDF-",)),
     ".xlsx": Format(".xlsx", mask_xlsx, SHEET, "spreadsheet", "veri", (b"PK\x03\x04",)),
+    ".xlsm": Format(".xlsm", mask_xlsm, XLSM, "spreadsheet", "veri", (b"PK\x03\x04",)),
+    ".xls": Format(".xls", mask_xls, XLS, "spreadsheet", "veri", (b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1",)),
     ".docx": Format(".docx", mask_docx, WORD, "office", "belge", (b"PK\x03\x04",)),
     ".jpg": Format(".jpg", mask_image, "image/jpeg", "image", "goruntu", (b"\xff\xd8\xff",)),
     ".jpeg": Format(".jpeg", mask_image, "image/jpeg", "image", "goruntu", (b"\xff\xd8\xff",)),
