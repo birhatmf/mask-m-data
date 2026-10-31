@@ -268,11 +268,10 @@ def _bad_caps_token(token: str) -> bool:
     )
 
 
-def find_caps_names(text: str, min_repeat: int = 2) -> list[Finding]:
+def find_caps_names(text: str) -> list[Finding]:
     tokens = [(match.group(), match.start(), match.end()) for match in CAPS_TOKEN.finditer(text)]
     if len(tokens) < 2:
         return []
-    normalized_text = " ".join(normalize(text).casefold().split())
     findings: list[Finding] = []
     used: set[int] = set()
 
@@ -293,12 +292,12 @@ def find_caps_names(text: str, min_repeat: int = 2) -> list[Finding]:
             after = text[window[-1][2] : window[-1][2] + 8]
             if re.match(r"\s+\d", after):
                 continue
-            key = " ".join(normalize(word).casefold() for word in words)
+            # Tekrar tek başına yetmez: "TEK YÖN"/"ABLAZ YON" gibi tekrarlanan
+            # klinik/idari ifadeler ad sanılmasın. Unvan ya da bilinen ilk ad gerekir.
             before = text[max(0, window[0][1] - 22) : window[0][1]]
             title = bool(CAPS_CONTEXT.search(before))
-            repeated = normalized_text.count(key) >= min_repeat
             known = normalize(words[0]).casefold() in _FIRST_FOLDED
-            if not (title or repeated or known):
+            if not (title or known):
                 continue
             findings.append(
                 Finding(
