@@ -13,6 +13,7 @@ class TextBox:
     page: int
     rect: Rect
     row: int
+    conf: float = -1.0
 
 
 def group_by_row(boxes: list[TextBox]) -> dict[tuple[int, int], list[TextBox]]:

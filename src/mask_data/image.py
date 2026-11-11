@@ -87,4 +87,8 @@ def mask_image(source: Path, output: Path) -> dict[str, object]:
     if barcode_count:
         result["counts"]["BARCODE"] = barcode_count
         result["redacted"] += barcode_count
+    confidence = [box.conf for box in boxes if box.conf >= 0]
+    if confidence:
+        result["ocr_confidence"] = round(sum(confidence) / len(confidence), 3)
+        result["ocr_low_conf"] = sum(1 for value in confidence if value < 0.6)
     return result

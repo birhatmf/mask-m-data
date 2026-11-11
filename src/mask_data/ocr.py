@@ -57,20 +57,29 @@ def ocr_boxes(image) -> tuple[str, list[TextBox]]:
         row = rows.setdefault(line, len(rows))
         left, top = data["left"][index], data["top"][index]
         rect = (left, top, left + data["width"][index], top + data["height"][index])
+        raw_conf = float(data["conf"][index])
+        conf = raw_conf / 100 if raw_conf >= 0 else -1.0
         parts.append(word)
-        boxes.append(TextBox(offset, offset + len(word), 0, rect, row))
+        boxes.append(TextBox(offset, offset + len(word), 0, rect, row, conf))
         offset += len(word)
         previous_line = line
     return "".join(parts), boxes
 
 
-def page_boxes(page, target_pixels: float = 2500.0) -> tuple[str, list[TextBox]]:
+def render_page(page, target_pixels: float = 3500.0):
+    """Sayfayı OCR ölçeğinde gri görüntüye çevirir; (image, scale) döner."""
     import pymupdf
     from PIL import Image
 
-    scale = min(4.0, target_pixels / max(page.rect.width, page.rect.height))
+    scale = min(6.0, target_pixels / max(page.rect.width, page.rect.height))
     pixels = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csGRAY, alpha=False)
-    image = Image.frombytes("L", (pixels.width, pixels.height), pixels.samples)
+    return Image.frombytes("L", (pixels.width, pixels.height), pixels.samples), scale
+
+
+def page_boxes(page, target_pixels: float = 3500.0) -> tuple[str, list[TextBox]]:
+    import pymupdf
+
+    image, scale = render_page(page, target_pixels)
     text, boxes = ocr_boxes(image)
     mapped = []
     for box in boxes:
@@ -84,6 +93,7 @@ def page_boxes(page, target_pixels: float = 2500.0) -> tuple[str, list[TextBox]]
                 page.number,
                 (min(p.x for p in corners), min(p.y for p in corners), max(p.x for p in corners), max(p.y for p in corners)),
                 box.row,
+                box.conf,
             )
         )
     return text, mapped

@@ -44,6 +44,7 @@ class OcrAssemblyTests(unittest.TestCase):
             "top": [10, 10, 40, 40, 0, 70, 70],
             "width": [40, 50, 50, 40, 0, 40, 50],
             "height": [12, 12, 12, 12, 0, 12, 12],
+            "conf": ["95", "95", "90", "90", "-1", "95", "95"],
         }
         original = pytesseract.image_to_data
         pytesseract.image_to_data = lambda *args, **kwargs: data
@@ -55,6 +56,7 @@ class OcrAssemblyTests(unittest.TestCase):
         self.assertEqual(text, "Adi Soyadi: DENIZ ORNEK\nTani: Kontrol")
         self.assertEqual(len(boxes), 6)
         self.assertEqual(text[boxes[2].start:boxes[2].end], "DENIZ")
+        self.assertAlmostEqual(boxes[2].conf, 0.9)
 
 
 @unittest.skipUnless(HAVE_PYTESSERACT and ocr.available(), "Tesseract kurulu değil")
@@ -86,6 +88,7 @@ class ImageMaskingTests(unittest.TestCase):
             result = mask_pdf(source, output)
 
             self.assertGreaterEqual(result["redacted"], 1)
+            self.assertTrue(0 < result.get("ocr_confidence", 0) <= 1)
             with pymupdf.open(output) as masked:
                 text, _ = _extract(masked)
             self.assertNotIn("DENIZ", text.upper())

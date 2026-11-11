@@ -38,7 +38,7 @@ def _extract(doc: pymupdf.Document) -> tuple[str, list[TextBox]]:
                 )
             page_text, page_boxes = ocr.page_boxes(page)
             for box in page_boxes:
-                boxes.append(TextBox(box.start + offset, box.end + offset, page_number, box.rect, box.row))
+                boxes.append(TextBox(box.start + offset, box.end + offset, page_number, box.rect, box.row, box.conf))
             parts.append(page_text)
             offset += len(page_text)
             parts.append("\n")
@@ -341,4 +341,8 @@ def mask_pdf(source: Path, output: Path) -> dict[str, object]:
     if barcode_count:
         result["counts"]["BARCODE"] = barcode_count
         result["redacted"] += barcode_count
+    confidence = [box.conf for box in boxes if box.conf >= 0]
+    if confidence:
+        result["ocr_confidence"] = round(sum(confidence) / len(confidence), 3)
+        result["ocr_low_conf"] = sum(1 for value in confidence if value < 0.6)
     return result
