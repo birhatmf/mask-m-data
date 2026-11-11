@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Mask Data
+Comment=PDF, XLSX, DOCX, görüntü ve metin belgelerini cihazda maskele
+Exec="__WRAPPER__" --context-filter %F
+Terminal=false
+MimeType=application/pdf;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.openxmlformats-officedocument.wordprocessingml.document;image/jpeg;image/png;image/tiff;image/bmp;image/webp;text/plain;text/markdown;text/csv;application/json;text/html;application/xml;application/rtf;
+Categories=Utility;Security;

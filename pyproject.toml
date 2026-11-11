@@ -19,12 +19,15 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = ["httpx>=0.28,<1"]
-build = ["pyinstaller>=6.16,<7"]
+ocr = ["pytesseract>=0.3,<1", "Pillow>=10"]
+office = ["python-docx>=1.1,<2", "xlrd>=2.0,<3", "xlwt>=1.3,<2"]
+build = ["pyinstaller>=6.16,<7", "pytesseract>=0.3,<1", "Pillow>=10", "python-docx>=1.1,<2", "xlrd>=2.0,<3", "xlwt>=1.3,<2"]
 
 [project.scripts]
 mask-data = "mask_data.cli:main"
 mask-data-desktop = "mask_data.desktop:main"
 mask-data-web = "mask_data.web:main"
+mask-data-bench = "mask_data.bench:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]

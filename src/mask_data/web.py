@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import base64
 import json
+import logging
 import tempfile
 from zipfile import BadZipFile
 from pathlib import Path
@@ -14,17 +15,14 @@ from fastapi.staticfiles import StaticFiles
 from openpyxl.utils.exceptions import InvalidFileException
 from starlette.background import BackgroundTask
 
-from .pdf import MaskingError, mask_pdf
-from .xlsx import mask_xlsx
+from .core import MaskingError
+from .formats import ACCEPT, CATEGORIES, FORMATS
+from .logging_setup import configure_logging, describe
 
+logger = logging.getLogger(__name__)
 
 STATIC = Path(__file__).with_name("static")
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
-MASKERS = {".pdf": mask_pdf, ".xlsx": mask_xlsx}
-MEDIA_TYPES = {
-    ".pdf": "application/pdf",
-    ".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-}
 
 app = FastAPI(title="Mask Data", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -56,21 +54,33 @@ def index() -> FileResponse:
     return FileResponse(STATIC / "index.html", media_type="text/html")
 
 
+@app.get("/formats")
+def formats() -> dict:
+    return {
+        "accept": ACCEPT,
+        "extensions": sorted(FORMATS),
+        "categories": CATEGORIES,
+        "media_types": {extension: fmt.media_type for extension, fmt in FORMATS.items()},
+        "nouns": {extension: fmt.output_noun for extension, fmt in FORMATS.items()},
+    }
+
+
 def _validate_signature(path: Path, extension: str) -> None:
+    magic = FORMATS[extension].magic
+    if not magic:
+        return
     with path.open("rb") as source:
-        signature = source.read(5)
-    if extension == ".pdf" and not signature.startswith(b"%PDF-"):
-        raise HTTPException(415, "Seçilen dosya geçerli bir PDF değil.")
-    if extension == ".xlsx" and not signature.startswith(b"PK"):
-        raise HTTPException(415, "Seçilen dosya geçerli bir XLSX çalışma kitabı değil.")
+        signature = source.read(8)
+    if not signature.startswith(magic):
+        raise HTTPException(415, f"Seçilen dosya geçerli bir {extension[1:].upper()} dosyası değil.")
 
 
 @app.post("/mask", response_class=FileResponse)
 async def mask(file: Annotated[UploadFile, File(description="PDF or XLSX hospital report")]):
     extension = Path(file.filename or "").suffix.lower()
-    masker = MASKERS.get(extension)
-    if masker is None:
-        raise HTTPException(415, "Yalnızca PDF ve XLSX dosyaları destekleniyor.")
+    fmt = FORMATS.get(extension)
+    if fmt is None:
+        raise HTTPException(415, "Desteklenmeyen dosya biçimi.")
 
     temporary = tempfile.TemporaryDirectory(prefix="mask-data-")
     source = Path(temporary.name) / f"source{extension}"
@@ -84,39 +94,41 @@ async def mask(file: Annotated[UploadFile, File(description="PDF or XLSX hospita
                     raise HTTPException(413, "Dosya 50 MB sınırını aşıyor.")
                 destination.write(chunk)
         if size == 0:
-            raise HTTPException(400, "Boş olmayan bir PDF veya XLSX dosyası seçin.")
+            raise HTTPException(400, "Boş olmayan bir belge seçin.")
         _validate_signature(source, extension)
-        result = masker(source, output)
+        result = fmt.masker(source, output)
     except HTTPException:
         temporary.cleanup()
         raise
     except (MaskingError, OSError, ValueError, BadZipFile, InvalidFileException, KeyError) as error:
         temporary.cleanup()
+        logger.warning("maskeleme reddedildi: %s", describe(error))
         raise HTTPException(422, str(error)) from error
-    except Exception:
+    except Exception as error:  # noqa: BLE001
         temporary.cleanup()
-        raise
+        logger.exception("beklenmeyen hata")
+        raise HTTPException(500, describe(error)) from error
     finally:
         await file.close()
 
     counts = base64.urlsafe_b64encode(
         json.dumps(result["counts"], separators=(",", ":")).encode()
     ).decode()
-    download_name = (
-        "guvenli-hastane-raporu.pdf" if extension == ".pdf" else "guvenli-hastane-verisi.xlsx"
-    )
+    download_name = f"guvenli-{fmt.output_noun}{extension}"
     return FileResponse(
         output,
-        media_type=MEDIA_TYPES[extension],
+        media_type=fmt.media_type,
         filename=download_name,
         headers={
             "X-Mask-Redacted": str(result["redacted"]),
             "X-Mask-Counts": counts,
             "X-Mask-Review": "required",
+            "X-Mask-Filename": download_name,
         },
         background=BackgroundTask(temporary.cleanup),
     )
 
 
 def main() -> None:
+    configure_logging()
     uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False, log_level="warning")

@@ -25,14 +25,14 @@
     <section class="intro" aria-labelledby="page-title">
       <p class="eyebrow">Klinik belge güvenliği</p>
       <h1 id="page-title">Hasta kimliğini çıkar.<br><span class="redacted-word">Raporu koru.</span></h1>
-      <p class="lead">PDF ve Excel hastane belgelerindeki kimlik, iletişim ve kayıt numaralarını geri döndürülemez biçimde maskeler.</p>
+      <p class="lead">PDF, Excel, Word, görüntü ve metin hastane belgelerindeki kimlik, iletişim ve kayıt numaralarını geri döndürülemez biçimde maskeler.</p>
 
       <div class="clinical-scope">
         <h2>Hastane profili</h2>
         <ul>
-          <li><span class="scope-dot remove"></span><span><strong>Kaldırılır</strong>TCKN, ad-soyad, doğum bilgisi, yaş, cinsiyet, adres ve iletişim</span></li>
+          <li><span class="scope-dot remove"></span><span><strong>Kaldırılır</strong>TCKN, ad-soyad, doktor/kurum, doğum bilgisi, yaş, cinsiyet, adres ve iletişim</span></li>
           <li><span class="scope-dot remove"></span><span><strong>Kaldırılır</strong>Protokol, dosya, rapor, erişim ve sigorta numarası; PDF’de QR ve barkodlar</span></li>
-          <li><span class="scope-dot keep"></span><span><strong>Korunur</strong>Tanı, bulgu, ilaç, laboratuvar sonucu ve doktor bilgisi</span></li>
+          <li><span class="scope-dot keep"></span><span><strong>Korunur</strong>Tanı, bulgu, ilaç, laboratuvar sonucu ve işlem tarihleri</span></li>
         </ul>
       </div>
     </section>
@@ -43,7 +43,7 @@
           <p class="step">01 / BELGE SEÇ</p>
           <h2 id="upload-title">Raporu güvenli kopyaya dönüştür</h2>
         </div>
-        <span class="format-pill">PDF · XLSX</span>
+        <span class="format-pill">PDF · XLSX · DOCX · GÖRÜNTÜ · METİN</span>
       </div>
 
       <div id="error-summary" class="message error" role="alert" tabindex="-1" hidden>
@@ -53,13 +53,13 @@
 
       <form id="mask-form" enctype="multipart/form-data" novalidate>
         <label class="dropzone" id="dropzone" for="file-input">
-          <input id="file-input" name="file" type="file" accept=".pdf,.xlsx,application/pdf,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" required>
+          <input id="file-input" name="file" type="file" accept=".pdf,.xlsx,.docx,.jpg,.jpeg,.png,.tiff,.tif,.bmp,.webp,.txt,.md,.csv,.tsv,.json,.html,.xml,.rtf" required>
           <span class="upload-icon" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M12 3 7.5 7.5 9 9l2-2v7h2V7l2 2 1.5-1.5L12 3ZM5 13v6h14v-6h2v8H3v-8h2Z"/></svg>
           </span>
           <span class="drop-title">Dosyayı buraya bırakın</span>
           <span class="drop-copy">veya bilgisayarınızdan seçin</span>
-          <span class="drop-meta">Metin katmanlı PDF ya da XLSX · En fazla 50 MB</span>
+          <span class="drop-meta">PDF, XLSX, DOCX, görüntü veya metin · En fazla 50 MB</span>
         </label>
         <div class="selected-file" id="selected-file" aria-live="polite" hidden>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H6V2Zm2 2v16h9V8h-4V4H8Zm7 1.4V6h.6L15 5.4Z"/></svg>
@@ -101,7 +101,7 @@
 
   <footer>
     <p>Yüklenen belge geçici çalışma alanında işlenir ve yanıt tamamlanınca silinir.</p>
-    <p><strong>Sınır:</strong> Görüntü olarak taranmış PDF’ler OCR eklenene kadar güvenli biçimde reddedilir.</p>
+    <p><strong>Sınır:</strong> Taranmış PDF ve görüntüler yerel OCR ile işlenir; düşük çözünürlük ve el yazısı kaçabilir.</p>
   </footer>
 </body>
 </html>

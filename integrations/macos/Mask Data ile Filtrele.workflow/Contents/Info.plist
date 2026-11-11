@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>CFBundleDevelopmentRegion</key><string>tr</string>
+  <key>CFBundleExecutable</key><string></string>
+  <key>CFBundleIdentifier</key><string>local.mask-data.finder-filter</string>
+  <key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+  <key>CFBundleName</key><string>Mask Data ile Filtrele</string>
+  <key>CFBundlePackageType</key><string>BNDL</string>
+  <key>CFBundleShortVersionString</key><string>1.0</string>
+  <key>CFBundleVersion</key><string>1</string>
+  <key>NSServices</key>
+  <array>
+    <dict>
+      <key>NSMenuItem</key><dict><key>default</key><string>Mask Data ile filtrele</string></dict>
+      <key>NSMessage</key><string>runWorkflowAsService</string>
+      <key>NSRequiredContext</key><dict><key>NSApplicationIdentifier</key><string>com.apple.finder</string></dict>
+      <key>NSSendFileTypes</key><array><string>com.adobe.pdf</string><string>org.openxmlformats.spreadsheetml.sheet</string><string>org.openxmlformats.wordprocessingml.document</string><string>public.jpeg</string><string>public.png</string><string>public.tiff</string><string>public.plain-text</string><string>net.daringfireball.markdown</string></array>
+    </dict>
+  </array>
+</dict>
+</plist>

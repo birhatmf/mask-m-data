@@ -1,16 +1,16 @@
 from __future__ import annotations
 
+import logging
 import os
 import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
 
-from .pdf import mask_pdf
-from .xlsx import mask_xlsx
+from .formats import FORMATS
+from .logging_setup import describe
 
-
-MASKERS = {".pdf": mask_pdf, ".xlsx": mask_xlsx}
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True, slots=True)
@@ -30,7 +30,7 @@ Progress = Callable[[int, int, BatchResult | None], None]
 
 
 def _available_output(directory: Path, extension: str, sequence: int) -> Path:
-    noun = "rapor" if extension == ".pdf" else "veri"
+    noun = FORMATS[extension].output_noun
     candidate = directory / f"maskelenmis-{noun}-{sequence:03d}{extension}"
     while candidate.exists():
         sequence += 1
@@ -49,9 +49,9 @@ def _available_sibling_output(source: Path) -> Path:
 
 def _mask_to_output(source: Path, output: Path) -> BatchResult:
     extension = source.suffix.lower()
-    masker = MASKERS.get(extension)
-    if masker is None:
-        return BatchResult(source, None, 0, {}, "Yalnızca PDF ve XLSX destekleniyor.")
+    fmt = FORMATS.get(extension)
+    if fmt is None:
+        return BatchResult(source, None, 0, {}, "Desteklenmeyen dosya biçimi.")
 
     descriptor, temporary_name = tempfile.mkstemp(
         prefix=".mask-data-", suffix=extension, dir=output.parent
@@ -60,12 +60,13 @@ def _mask_to_output(source: Path, output: Path) -> BatchResult:
     temporary = Path(temporary_name)
     temporary.unlink()
     try:
-        report = masker(source, temporary)
+        report = fmt.masker(source, temporary)
         os.replace(temporary, output)
         return BatchResult(source, output, int(report["redacted"]), dict(report["counts"]))
-    except Exception as error:
+    except Exception as error:  # noqa: BLE001
         temporary.unlink(missing_ok=True)
-        return BatchResult(source, None, 0, {}, str(error) or type(error).__name__)
+        logger.exception("maskeleme başarısız: %s", source)
+        return BatchResult(source, None, 0, {}, describe(error))
 
 
 def mask_next_to_sources(sources: Iterable[Path]) -> list[BatchResult]:
@@ -80,19 +81,19 @@ def mask_many(
     output_directory = Path(output_directory).resolve()
     output_directory.mkdir(parents=True, exist_ok=True)
     results: list[BatchResult] = []
-    counters = {".pdf": 0, ".xlsx": 0}
+    counters: dict[str, int] = {}
 
     for index, source in enumerate(files):
         if progress:
             progress(index, len(files), None)
         extension = source.suffix.lower()
-        if extension in MASKERS:
-            output = _available_output(output_directory, extension, counters[extension] + 1)
+        if extension in FORMATS:
+            output = _available_output(output_directory, extension, counters.get(extension, 0) + 1)
             result = _mask_to_output(source, output)
             if result.ok:
-                counters[extension] += 1
+                counters[extension] = counters.get(extension, 0) + 1
         else:
-            result = BatchResult(source, None, 0, {}, "Yalnızca PDF ve XLSX destekleniyor.")
+            result = BatchResult(source, None, 0, {}, "Desteklenmeyen dosya biçimi.")
         results.append(result)
         if progress:
             progress(index, len(files), result)

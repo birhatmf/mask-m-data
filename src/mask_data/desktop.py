@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+import logging
 import queue
 import subprocess
 import sys
@@ -10,17 +11,26 @@ from pathlib import Path
 from tkinter import filedialog, font as tkfont, ttk
 
 from .batch import BatchResult, mask_many, mask_next_to_sources
+from .formats import SUPPORTED_SUFFIXES
+from .logging_setup import configure_logging, describe, log_path
 
+logger = logging.getLogger(__name__)
 
-BG = "#EAF4F2"
+INK = "#0C2428"
+INK_2 = "#123138"
+PAPER = "#EDF3F2"
 CARD = "#FFFFFF"
-TEXT = "#16343A"
-MUTED = "#536B6F"
+TEXT = "#123036"
+MUTED = "#5C7276"
+LINE = "#CBD9D7"
 PRIMARY = "#0B6B7C"
-ACCENT = "#147A64"
-BORDER = "#B7D0CC"
-ERROR = "#A82920"
-SUPPORTED_SUFFIXES = {".pdf", ".xlsx"}
+PRIMARY_DARK = "#075261"
+ACCENT = "#127A5E"
+REDACT = "#0C1517"
+DISABLED = "#9CB4B6"
+
+STEPS = ("Belge alındı", "Metin / OCR", "Maskeleme", "Doğrulama", "Çıktı yazıldı")
+WORK_STEPS = (1, 2, 3)
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -56,14 +66,18 @@ class MaskDataDesktop(ttk.Frame):
         output_directory: Path | None = None,
         auto_start: bool = False,
     ) -> None:
-        super().__init__(root, padding=(28, 22, 28, 24), style="App.TFrame")
+        super().__init__(root, padding=(0, 0, 0, 0), style="App.TFrame")
         self.root = root
         self.files: list[Path] = []
         self.messages: dict[str, str] = {}
         self.events: queue.Queue[tuple] = queue.Queue()
         self.output_directory = tk.StringVar(value=str(output_directory.resolve()) if output_directory else "")
-        self.status = tk.StringVar(value="PDF veya XLSX belgelerini seçerek başlayın.")
-        self.detail = tk.StringVar(value="Belge seçilmedi.")
+        self.status = tk.StringVar(value="PDF, Excel, Word, görüntü veya metin belgesi ekleyin.")
+        self.detail = tk.StringVar(value="Henüz belge eklenmedi.")
+        self.step_index = 0
+        self.busy = False
+        self._ticks = 0
+        self._scan = 0.0
         self._configure_window()
         self._build()
         self.pack(fill="both", expand=True)
@@ -72,12 +86,14 @@ class MaskDataDesktop(ttk.Frame):
             self.status.set(f"{len(self.files)} belge sağ tık menüsünden alındı; maskeleme başlatılıyor…")
             self.root.after(350, self._start)
         self.root.after(100, self._poll_events)
+        self.root.after(60, self._tick)
 
+    # ---- theme ----------------------------------------------------------
     def _configure_window(self) -> None:
         self.root.title("Mask Data — Yerel belge maskeleme")
-        self.root.geometry("960x720")
-        self.root.minsize(740, 600)
-        self.root.configure(background=BG)
+        self.root.geometry("980x760")
+        self.root.minsize(760, 620)
+        self.root.configure(background=PAPER)
 
         families = set(tkfont.families(self.root))
         body = next(
@@ -88,52 +104,57 @@ class MaskDataDesktop(ttk.Frame):
             (name for name in ("Avenir Next Condensed", "Segoe UI Semibold", "Arial Narrow", body) if name in families),
             body,
         )
+        mono = next(
+            (name for name in ("Menlo", "SF Mono", "Consolas", "DejaVu Sans Mono", "Courier New") if name in families),
+            body,
+        )
+        self.body_font, self.heading_font, self.mono_font = body, heading, mono
+
         style = ttk.Style(self.root)
         style.theme_use("clam")
-        style.configure("App.TFrame", background=BG)
-        style.configure("Card.TFrame", background=CARD, bordercolor=BORDER, relief="solid")
-        style.configure("TLabel", background=BG, foreground=TEXT, font=(body, 13))
+        style.configure("App.TFrame", background=PAPER)
+        style.configure("Card.TFrame", background=CARD)
+        style.configure("Toolbar.TFrame", background=CARD)
+        style.configure("TLabel", background=PAPER, foreground=TEXT, font=(body, 13))
         style.configure("Card.TLabel", background=CARD, foreground=TEXT, font=(body, 13))
-        style.configure("Muted.TLabel", background=BG, foreground=MUTED, font=(body, 12))
+        style.configure("Muted.TLabel", background=PAPER, foreground=MUTED, font=(body, 12))
         style.configure("CardMuted.TLabel", background=CARD, foreground=MUTED, font=(body, 11))
-        style.configure("Title.TLabel", background=BG, foreground=TEXT, font=(heading, 26, "bold"))
-        style.configure("Eyebrow.TLabel", background=BG, foreground=PRIMARY, font=(body, 10, "bold"))
-        style.configure("Primary.TButton", background=PRIMARY, foreground="white", font=(body, 13, "bold"), padding=(18, 11), borderwidth=0)
-        style.map("Primary.TButton", background=[("active", "#075261"), ("disabled", "#9EBFC3")])
-        style.configure("Secondary.TButton", background=CARD, foreground=PRIMARY, font=(body, 12, "bold"), padding=(13, 9), bordercolor=PRIMARY)
-        style.map("Secondary.TButton", background=[("active", "#DCEBE8")])
-        style.configure("Quiet.TButton", background=CARD, foreground=TEXT, font=(body, 11), padding=(10, 7), bordercolor=BORDER)
-        style.configure("Files.Treeview", background=CARD, fieldbackground=CARD, foreground=TEXT, rowheight=34, font=(body, 11), bordercolor=BORDER)
-        style.configure("Files.Treeview.Heading", background="#DCEBE8", foreground=TEXT, font=(body, 10, "bold"), padding=(6, 7))
-        style.map("Files.Treeview", background=[("selected", PRIMARY)], foreground=[("selected", "white")])
-        style.configure("Clinical.Horizontal.TProgressbar", background=ACCENT, troughcolor="#DCEBE8", bordercolor="#DCEBE8")
 
+        style.configure("Primary.TButton", background=PRIMARY, foreground="white", font=(body, 13, "bold"), padding=(22, 13), borderwidth=0, focuscolor=ACCENT)
+        style.map("Primary.TButton", background=[("active", PRIMARY_DARK), ("disabled", DISABLED)], foreground=[("disabled", "#E7EFEE")])
+        style.configure("Secondary.TButton", background=CARD, foreground=PRIMARY, font=(body, 12, "bold"), padding=(15, 10), bordercolor=PRIMARY, borderwidth=1)
+        style.map("Secondary.TButton", background=[("active", "#DCEBE8"), ("disabled", CARD)], foreground=[("disabled", DISABLED)])
+        style.configure("Quiet.TButton", background=CARD, foreground=TEXT, font=(body, 11), padding=(12, 8), bordercolor=LINE, borderwidth=1)
+        style.map("Quiet.TButton", background=[("active", "#E5EEED"), ("disabled", CARD)], foreground=[("disabled", DISABLED)])
+
+        style.configure("Files.Treeview", background=CARD, fieldbackground=CARD, foreground=TEXT, rowheight=38, font=(body, 11), borderwidth=0)
+        style.configure("Files.Treeview.Heading", background=PAPER, foreground=MUTED, font=(mono, 9), padding=(8, 9), relief="flat")
+        style.map("Files.Treeview", background=[("selected", INK_2)], foreground=[("selected", "white")])
+        style.map("Files.Treeview.Heading", background=[("active", PAPER)])
+        style.configure("Clinical.Horizontal.TProgressbar", background=ACCENT, troughcolor="#DCE7E5", bordercolor="#DCE7E5", borderwidth=0)
+
+    # ---- layout ---------------------------------------------------------
     def _build(self) -> None:
-        header = ttk.Frame(self, style="App.TFrame")
-        header.pack(fill="x", pady=(0, 14))
-        ttk.Label(header, text="KLİNİK BELGE GÜVENLİĞİ", style="Eyebrow.TLabel").pack(anchor="w")
-        ttk.Label(header, text="Hasta raporlarını cihazınızda maskeleyin", style="Title.TLabel").pack(anchor="w", pady=(4, 4))
-        ttk.Label(
-            header,
-            text="Dosyalar bu bilgisayardan ayrılmaz. Birden çok PDF veya Excel belgesini tek işlemde hazırlayabilirsiniz.",
-            style="Muted.TLabel",
-        ).pack(anchor="w")
+        self._build_hero()
+        self._build_footer()
+        self._build_card()
 
-        card = ttk.Frame(self, style="Card.TFrame", padding=16)
-        card.pack(fill="both", expand=True)
+    def _build_card(self) -> None:
+        card = ttk.Frame(self, style="Card.TFrame", padding=(26, 20, 26, 22))
+        card.pack(fill="both", expand=True, padx=22, pady=(16, 16))
 
-        actions = ttk.Frame(card, style="Card.TFrame")
-        actions.pack(fill="x", pady=(0, 12))
+        actions = ttk.Frame(card, style="Toolbar.TFrame")
+        actions.pack(fill="x", pady=(0, 14))
         self.add_button = ttk.Button(actions, text="Belge ekle", style="Secondary.TButton", command=self._choose_files)
         self.add_button.pack(side="left")
         self.remove_button = ttk.Button(actions, text="Seçileni kaldır", style="Quiet.TButton", command=self._remove_selected)
-        self.remove_button.pack(side="left", padx=(8, 0))
+        self.remove_button.pack(side="left", padx=(10, 0))
         self.clear_button = ttk.Button(actions, text="Listeyi temizle", style="Quiet.TButton", command=self._clear)
-        self.clear_button.pack(side="left", padx=(8, 0))
+        self.clear_button.pack(side="left", padx=(10, 0))
         self.file_count = ttk.Label(actions, text="0 belge", style="CardMuted.TLabel")
         self.file_count.pack(side="right")
 
-        ttk.Label(card, text="Seçilen belgeler", style="Card.TLabel").pack(anchor="w", pady=(0, 6))
+        ttk.Label(card, text="BELGELER", style="CardMuted.TLabel", font=(self.mono_font, 9)).pack(anchor="w", pady=(0, 7))
         table = ttk.Frame(card, style="Card.TFrame")
         table.pack(fill="both", expand=True)
         self.tree = ttk.Treeview(
@@ -144,50 +165,99 @@ class MaskDataDesktop(ttk.Frame):
             selectmode="extended",
             height=5,
         )
-        self.tree.heading("file", text="Dosya")
-        self.tree.heading("format", text="Tür")
-        self.tree.heading("status", text="Durum")
-        self.tree.heading("redacted", text="Maskelenen")
-        self.tree.column("file", minwidth=260, width=450, stretch=True)
-        self.tree.column("format", minwidth=64, width=75, stretch=False, anchor="center")
-        self.tree.column("status", minwidth=110, width=130, stretch=False)
-        self.tree.column("redacted", minwidth=90, width=100, stretch=False, anchor="center")
+        self.tree.heading("file", text="DOSYA")
+        self.tree.heading("format", text="TÜR")
+        self.tree.heading("status", text="DURUM")
+        self.tree.heading("redacted", text="MASKELENEN")
+        self.tree.column("file", minwidth=280, width=470, stretch=True)
+        self.tree.column("format", minwidth=64, width=78, stretch=False, anchor="center")
+        self.tree.column("status", minwidth=120, width=138, stretch=False)
+        self.tree.column("redacted", minwidth=96, width=108, stretch=False, anchor="center")
         scrollbar = ttk.Scrollbar(table, orient="vertical", command=self.tree.yview)
         self.tree.configure(yscrollcommand=scrollbar.set)
         self.tree.pack(side="left", fill="both", expand=True)
         scrollbar.pack(side="right", fill="y")
         self.tree.bind("<<TreeviewSelect>>", self._show_detail)
 
-        detail = ttk.Label(card, textvariable=self.detail, style="CardMuted.TLabel", wraplength=850)
-        detail.pack(fill="x", anchor="w", pady=(8, 14))
+        ttk.Label(card, textvariable=self.detail, style="CardMuted.TLabel", wraplength=860).pack(fill="x", anchor="w", pady=(10, 16))
 
         destination = ttk.Frame(card, style="Card.TFrame")
         destination.pack(fill="x")
-        ttk.Label(destination, text="Çıktı klasörü", style="Card.TLabel").pack(anchor="w")
+        ttk.Label(destination, text="ÇIKTI KLASÖRÜ", style="CardMuted.TLabel", font=(self.mono_font, 9)).pack(anchor="w")
         destination_row = ttk.Frame(destination, style="Card.TFrame")
         destination_row.pack(fill="x", pady=(5, 0))
         self.destination_entry = ttk.Entry(destination_row, textvariable=self.output_directory, state="readonly")
-        self.destination_entry.pack(side="left", fill="x", expand=True, ipady=6)
+        self.destination_entry.pack(side="left", fill="x", expand=True, ipady=7)
         self.destination_button = ttk.Button(destination_row, text="Değiştir", style="Quiet.TButton", command=self._choose_output)
-        self.destination_button.pack(side="left", padx=(8, 0))
+        self.destination_button.pack(side="left", padx=(10, 0))
 
-        footer = ttk.Frame(self, style="App.TFrame")
-        footer.pack(fill="x", pady=(12, 0))
-        self.progress = ttk.Progressbar(footer, mode="determinate", maximum=100, style="Clinical.Horizontal.TProgressbar")
-        self.progress.pack(fill="x", pady=(0, 8))
-        ttk.Label(footer, textvariable=self.status, style="Muted.TLabel", wraplength=650).pack(side="left", anchor="w")
-        self.open_button = ttk.Button(footer, text="Çıktı klasörünü aç", style="Secondary.TButton", command=self._open_output)
-        self.open_button.pack(side="right", padx=(8, 0))
-        self.open_button.state(["disabled"])
-        self.run_button = ttk.Button(footer, text="Hepsini maskele", style="Primary.TButton", command=self._start)
+    def _build_footer(self) -> None:
+        footer = tk.Frame(self, bg=INK_2)
+        footer.pack(side="bottom", fill="x")
+        inner = tk.Frame(footer, bg=INK_2, padx=22, pady=16)
+        inner.pack(fill="x")
+
+        self.scan = tk.Canvas(inner, height=8, bg=INK_2, highlightthickness=0, bd=0)
+        self.scan.pack(fill="x", pady=(0, 10))
+        self.progress = ttk.Progressbar(inner, mode="determinate", maximum=100, style="Clinical.Horizontal.TProgressbar")
+        self.progress.pack(fill="x", pady=(0, 14))
+
+        row = tk.Frame(inner, bg=INK_2)
+        row.pack(fill="x")
+        tk.Label(row, textvariable=self.status, bg=INK_2, fg="#B7CBC9", font=(self.body_font, 11), wraplength=560, justify="left").pack(side="left", anchor="w")
+        self.run_button = ttk.Button(row, text="Maskelemeyi başlat", style="Primary.TButton", command=self._start)
         self.run_button.pack(side="right")
         self.run_button.state(["disabled"])
+        self.open_button = ttk.Button(row, text="Çıktı klasörünü aç", style="Secondary.TButton", command=self._open_output)
+        self.open_button.pack(side="right", padx=(10, 0))
+        self.open_button.state(["disabled"])
 
+    def _build_hero(self) -> None:
+        hero = tk.Frame(self, bg=INK)
+        hero.pack(fill="x")
+        inner = tk.Frame(hero, bg=INK, padx=26, pady=20)
+        inner.pack(fill="x")
+
+        top = tk.Frame(inner, bg=INK)
+        top.pack(fill="x")
+        self._brand_mark(top).pack(side="left")
+        title_box = tk.Frame(top, bg=INK)
+        title_box.pack(side="left", padx=(14, 0))
+        tk.Label(title_box, text="KLİNİK BELGE GÜVENLİĞİ", bg=INK, fg="#6FD0BC", font=(self.mono_font, 9, "bold")).pack(anchor="w")
+        tk.Label(title_box, text="Hasta kimliğini çıkar, raporu koru", bg=INK, fg="white", font=(self.heading_font, 24, "bold")).pack(anchor="w")
+        tk.Label(top, text="Yalnızca bu bilgisayarda · bulut yok", bg=INK, fg="#9FB9B8", font=(self.body_font, 11)).pack(side="right", anchor="e")
+
+        pipeline = tk.Frame(inner, bg=INK)
+        pipeline.pack(fill="x", pady=(18, 2))
+        self.step_dots: list[tk.Canvas] = []
+        self.step_labels: list[tk.Label] = []
+        for index, name in enumerate(STEPS):
+            step = tk.Frame(pipeline, bg=INK)
+            step.pack(side="left")
+            dot = tk.Canvas(step, width=26, height=26, bg=INK, highlightthickness=0, bd=0)
+            dot.pack(side="left")
+            label = tk.Label(step, text=name, bg=INK, fg="#7E9796", font=(self.body_font, 11))
+            label.pack(side="left", padx=(8, 0))
+            self.step_dots.append(dot)
+            self.step_labels.append(label)
+            if index < len(STEPS) - 1:
+                tk.Frame(pipeline, bg="#2C4C50", height=1, width=22).pack(side="left", padx=10, pady=(13, 0))
+        self._render_step(0)
+
+    def _brand_mark(self, parent: tk.Widget) -> tk.Canvas:
+        canvas = tk.Canvas(parent, width=40, height=40, bg=INK, highlightthickness=0, bd=0)
+        canvas.create_rectangle(4, 4, 36, 36, fill="#123138", outline="#2C4C50")
+        for offset, width in ((11, 22), (17, 22), (23, 12)):
+            canvas.create_rectangle(10, offset, 10 + width, offset + 3, fill="#5C8F86", outline="")
+        canvas.create_rectangle(10, 29, 32, 32, fill=REDACT, outline="")
+        return canvas
+
+    # ---- selection ------------------------------------------------------
     def _choose_files(self) -> None:
         selected = filedialog.askopenfilenames(
             parent=self.root,
             title="Hastane belgelerini seçin",
-            filetypes=(("Desteklenen belgeler", "*.pdf *.xlsx"), ("PDF", "*.pdf"), ("Excel", "*.xlsx")),
+            filetypes=(("Desteklenen belgeler", " ".join(f"*{ext}" for ext in sorted(SUPPORTED_SUFFIXES))), ("Tüm dosyalar", "*.*")),
         )
         self._add_files([Path(name) for name in selected])
 
@@ -221,17 +291,16 @@ class MaskDataDesktop(ttk.Frame):
         self.messages.clear()
         for item in self.tree.get_children():
             self.tree.delete(item)
-        self.detail.set("Belge seçilmedi.")
+        self.detail.set("Henüz belge eklenmedi.")
         self.progress["value"] = 0
-        self.status.set("PDF veya XLSX belgelerini seçerek başlayın.")
+        self.status.set("PDF, Excel, Word, görüntü veya metin belgesi ekleyin.")
+        self._render_step(0)
         self._refresh_controls()
 
     def _refresh_controls(self) -> None:
         self.file_count.configure(text=f"{len(self.files)} belge")
-        if self.files and self.output_directory.get():
-            self.run_button.state(["!disabled"])
-        else:
-            self.run_button.state(["disabled"])
+        ready = bool(self.files) and bool(self.output_directory.get()) and not self.busy
+        self.run_button.state(["!disabled"] if ready else ["disabled"])
 
     def _show_detail(self, _event=None) -> None:
         selected = self.tree.selection()
@@ -240,10 +309,27 @@ class MaskDataDesktop(ttk.Frame):
         item = selected[0]
         self.detail.set(self.messages.get(item, f"Kaynak: {item}"))
 
+    # ---- pipeline rendering --------------------------------------------
+    def _render_step(self, active: int) -> None:
+        for index, dot in enumerate(self.step_dots):
+            dot.delete("all")
+            if index < active:
+                dot.create_oval(4, 4, 22, 22, fill=ACCENT, outline="")
+                dot.create_line(9, 13, 12, 16, 18, 9, fill="white", width=2)
+            elif index == active:
+                dot.create_oval(3, 3, 23, 23, outline=ACCENT, width=2)
+                dot.create_oval(9, 9, 17, 17, fill=ACCENT, outline="")
+            else:
+                dot.create_oval(6, 6, 20, 20, fill="#1C3C41", outline="")
+            self.step_labels[index].configure(fg="#EAF4F2" if index <= active else "#7E9796")
+
+    # ---- busy -----------------------------------------------------------
     def _set_busy(self, busy: bool) -> None:
+        self.busy = busy
         widgets = (self.add_button, self.remove_button, self.clear_button, self.destination_button, self.run_button)
         for widget in widgets:
             widget.state(["disabled"] if busy else ["!disabled"])
+        self.run_button.configure(text="İşleniyor…" if busy else "Hepsini maskele")
         if not busy:
             self._refresh_controls()
 
@@ -253,6 +339,8 @@ class MaskDataDesktop(ttk.Frame):
         self._set_busy(True)
         self.open_button.state(["disabled"])
         self.progress["value"] = 0
+        self.step_index = 0
+        self._render_step(0)
         self.status.set(f"0 / {len(self.files)} belge işlendi.")
         for path in self.files:
             self.tree.set(str(path), "status", "Bekliyor")
@@ -265,8 +353,9 @@ class MaskDataDesktop(ttk.Frame):
 
         try:
             results = mask_many(tuple(self.files), Path(self.output_directory.get()), progress)
-        except Exception as error:
-            self.events.put(("fatal", str(error) or type(error).__name__))
+        except Exception as error:  # noqa: BLE001
+            logger.exception("toplu maskeleme başarısız")
+            self.events.put(("fatal", describe(error)))
         else:
             self.events.put(("finished", results))
 
@@ -279,15 +368,21 @@ class MaskDataDesktop(ttk.Frame):
                     path = self.files[index]
                     item = str(path)
                     if result is None:
-                        self.tree.set(item, "status", "İşleniyor…")
+                        self.step_index = 0
+                        self._render_step(self.step_index)
+                        self.tree.set(item, "status", "Taranıyor…")
                         self.tree.see(item)
-                        self.status.set(f"{index} / {total} belge işlendi. {path.name} işleniyor.")
+                        self.status.set(f"{index} / {total} · {path.name} taranıyor ve maskeleniyor")
                     elif result.ok:
+                        self.step_index = len(STEPS) - 1
+                        self._render_step(self.step_index)
                         self.tree.set(item, "status", "Tamamlandı")
                         self.tree.set(item, "redacted", str(result.redacted))
                         self.messages[item] = f"Çıktı: {result.output} • {result.redacted} alan maskelendi. Paylaşmadan önce gözle kontrol edin."
                         self.progress["value"] = (index + 1) * 100 / total
                     else:
+                        self.step_index = 0
+                        self._render_step(0)
                         self.tree.set(item, "status", "Hata")
                         self.tree.set(item, "redacted", "—")
                         self.messages[item] = f"İşlenemedi: {result.error} Kaynağı düzeltip yeniden deneyin."
@@ -300,15 +395,34 @@ class MaskDataDesktop(ttk.Frame):
                         f"{succeeded} belge tamamlandı."
                         + (f" {failed} belge işlenemedi; hata satırını seçerek ayrıntıyı görün." if failed else " Çıktıları paylaşmadan önce gözle kontrol edin.")
                     )
+                    if failed == 0 and succeeded:
+                        self._render_step(len(STEPS))
                     self._set_busy(False)
                     if succeeded:
                         self.open_button.state(["!disabled"])
                 elif event[0] == "fatal":
-                    self.status.set(f"İşlem başlatılamadı: {event[1]} Çıktı klasörünü kontrol edip yeniden deneyin.")
+                    self.status.set(
+                        f"İşlem başlatılamadı: {event[1]} Ayrıntı: {log_path()}"
+                    )
                     self._set_busy(False)
         except queue.Empty:
             pass
         self.root.after(100, self._poll_events)
+
+    # ---- animation ------------------------------------------------------
+    def _tick(self) -> None:
+        self._ticks += 1
+        if self.busy and self._ticks % 9 == 0 and self.step_index < WORK_STEPS[-1]:
+            self.step_index += 1
+            self._render_step(self.step_index)
+        width = max(self.scan.winfo_width(), 1)
+        self._scan = (self._scan + (3.2 if self.busy else 1.1)) % (width + 160)
+        self.scan.delete("all")
+        x = self._scan - 160
+        shades = ("#6FA79C", "#2E7E70", ACCENT) if self.busy else ("#D3E0DE", "#C6D6D3", "#B7CBC7")
+        for offset, shade in ((0, shades[0]), (14, shades[1]), (30, shades[2])):
+            self.scan.create_rectangle(max(x + offset, 0), 1, min(x + offset + 120, width), 7, fill=shade, outline="")
+        self.root.after(60, self._tick)
 
     def _open_output(self) -> None:
         directory = self.output_directory.get()
@@ -323,6 +437,7 @@ class MaskDataDesktop(ttk.Frame):
 
 
 def main(argv: list[str] | None = None) -> None:
+    configure_logging()
     args = build_parser().parse_args(argv)
     if args.context_filter:
         results = mask_next_to_sources(args.files)
