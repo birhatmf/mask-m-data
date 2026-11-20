@@ -35,7 +35,7 @@ def _barcode_rectangles(image, valid_only: bool = False) -> list[tuple[float, fl
 
 
 def mask_image(source: Path, output: Path) -> dict[str, object]:
-    from PIL import Image, ImageDraw
+    from PIL import Image, ImageDraw, ImageOps
 
     if not ocr.available():
         raise MaskingError("Görüntü maskeleme için OCR gerekir; 'pip install -e .[ocr]' kurun.")
@@ -51,7 +51,7 @@ def mask_image(source: Path, output: Path) -> dict[str, object]:
     output.parent.mkdir(parents=True, exist_ok=True)
 
     with Image.open(source) as opened:
-        image = opened.convert("RGB")
+        image = ImageOps.exif_transpose(opened).convert("RGB")
     text, boxes = ocr.ocr_boxes(image)
     findings = repeat_findings(text, detect(text))
     draw = ImageDraw.Draw(image)

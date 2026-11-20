@@ -49,7 +49,7 @@ class ExcelMaskingTests(unittest.TestCase):
             self.assertEqual(report.cell_value(0, 1), "[PERSON]")
             self.assertEqual(report.cell_value(1, 1), "[TCKN]")
             self.assertEqual(report.cell_value(2, 1), "[EMAIL]")
-            self.assertEqual(report.cell_value(3, 1), "[LABELLED_VALUE]")
+            self.assertEqual(report.cell_value(3, 1), "[ADDRESS]")
             self.assertEqual(report.cell_value(4, 0), "ALT")
             self.assertEqual(report.cell_value(4, 1), 37.8)
             self.assertEqual(sheets["Gizli"].cell_value(0, 0), "[PERSON]")

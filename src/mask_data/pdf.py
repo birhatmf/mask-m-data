@@ -24,6 +24,31 @@ from . import ocr
 __all__ = ["MaskingError", "mask_pdf"]
 
 
+def _has_large_image(page: pymupdf.Page, min_ratio: float = 0.10) -> bool:
+    page_area = page.rect.get_area()
+    if page_area <= 0:
+        return False
+    for info in page.get_image_info(xrefs=False):
+        bbox = info.get("bbox")
+        if not bbox:
+            continue
+        rect = pymupdf.Rect(bbox) & page.rect
+        if rect.get_area() / page_area >= min_ratio:
+            return True
+    return False
+
+
+def _overlaps_native(rect: tuple[float, float, float, float], native_rects: list[tuple[float, float, float, float]]) -> bool:
+    x0, y0, x1, y1 = rect
+    area = max(1e-6, (x1 - x0) * (y1 - y0))
+    for nx0, ny0, nx1, ny1 in native_rects:
+        ix0, iy0 = max(x0, nx0), max(y0, ny0)
+        ix1, iy1 = min(x1, nx1), min(y1, ny1)
+        if ix1 > ix0 and iy1 > iy0 and ((ix1 - ix0) * (iy1 - iy0)) / area > 0.5:
+            return True
+    return False
+
+
 def _extract(doc: pymupdf.Document) -> tuple[str, list[TextBox]]:
     parts: list[str] = []
     offset = 0
@@ -45,6 +70,7 @@ def _extract(doc: pymupdf.Document) -> tuple[str, list[TextBox]]:
             offset += 1
             continue
 
+        page_native_rects: list[tuple[float, float, float, float]] = []
         # PDF stream/block order need not be reading order. Rebuild visual rows.
         rows: list[list[dict]] = []
         for char in sorted(chars, key=lambda item: (item["origin"][1], item["bbox"][0])):
@@ -65,10 +91,32 @@ def _extract(doc: pymupdf.Document) -> tuple[str, list[TextBox]]:
                     offset += len(separator)
                 parts.append(value)
                 boxes.append(TextBox(offset, offset + len(value), page_number, rect, row_number))
+                page_native_rects.append(rect)
                 offset += len(value)
                 previous = bbox
             parts.append("\n")
             offset += 1
+        if chars and page.get_images(full=True) and ocr.available() and _has_large_image(page):
+            ocr_text, ocr_page_boxes = ocr.page_boxes(page)
+            row_base = len(rows)
+            prev_row = None
+            for box in ocr_page_boxes:
+                if _overlaps_native(box.rect, page_native_rects):
+                    continue
+                word = ocr_text[box.start:box.end]
+                if not word:
+                    continue
+                if prev_row is not None:
+                    sep = "\n" if box.row != prev_row else " "
+                    parts.append(sep)
+                    offset += len(sep)
+                parts.append(word)
+                boxes.append(TextBox(offset, offset + len(word), page_number, box.rect, row_base + box.row, box.conf))
+                offset += len(word)
+                prev_row = box.row
+            if prev_row is not None:
+                parts.append("\n")
+                offset += 1
         parts.append("\n")
         offset += 1
     return "".join(parts), boxes
@@ -111,7 +159,7 @@ COLUMN_KINDS = frozenset(
     }
 )
 CELL_GAP = 8.0
-COLUMN_ROW_GAP = 30.0
+COLUMN_ROW_GAP = 160.0
 # An administration record such as "12/08/2026 09:44:20Ali Samed" carries the
 # staff name right after the timestamp; keep only the name.
 NAME_AFTER_TIME = re.compile(

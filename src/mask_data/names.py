@@ -41,6 +41,8 @@ FIRST_NAMES = {
     "enes", "bahadır", "buse", "şimal", "aybüke", "habip", "aykut", "evrim",
     "utku", "yılmaz", "ilkay", "şenel", "sıla", "bülent", "sağlam",
     "oğuzhan", "fevzi", "özgün", "cüneyt", "hüseyin", "sinem", "tuğçe",
+    "cem", "fügen", "oktay", "kamuran", "bilgehan", "özen", "togay", "vatan",
+    "sevim", "selçuk", "gökalp",
 }
 
 DRUG_SUFFIXES = (
@@ -106,6 +108,11 @@ def fold(text: str) -> str:
     return normalize(text)
 
 
+def _stem_first_name(token: str) -> str:
+    base = token.split("'")[0].split("’")[0]
+    return fold(base).casefold()
+
+
 def looks_like_name(value: str) -> bool:
     tokens = [token for token in value.split() if any(ch.isalpha() for ch in token)]
     if len(tokens) < 2:
@@ -151,7 +158,7 @@ def _score(
     normalized_text: str,
     start: int,
 ) -> int:
-    folded_names = [fold(name).casefold() for name in names]
+    folded_names = [_stem_first_name(name) for name in names]
     key_occurrences = normalized_text.count(" ".join(folded_names))
     # Bağlam yalnızca aynı satırda aranır; aksi hâlde "Selim Hekim" gibi bir adın
     # sonundaki "Hekim" bir sonraki satırdaki klinik metne unvan sayılır.
@@ -177,6 +184,16 @@ def _score(
     # token'ın gazeteer'da olması ya da bir unvan bağlamı gerektirir.
     strong = folded_names[0] in _FIRST_FOLDED or context
     return score if strong else 0
+
+
+def _name_confidence(score: int) -> float:
+    if score >= 6:
+        return 0.88
+    if score == 5:
+        return 0.78
+    if score == 4:
+        return 0.70
+    return 0.62
 
 
 def find_names(text: str, min_score: int = 3) -> list[Finding]:
@@ -215,6 +232,9 @@ def find_names(text: str, min_score: int = 3) -> list[Finding]:
                     window[-1][2],
                     "PERSON",
                     text[window[0][1] : window[-1][2]],
+                    confidence=_name_confidence(score),
+                    source="gazetteer",
+                    rule_id="name_titlecase",
                 )
             )
             used.update(range(index, index + size))
@@ -296,15 +316,19 @@ def find_caps_names(text: str) -> list[Finding]:
             # klinik/idari ifadeler ad sanılmasın. Unvan ya da bilinen ilk ad gerekir.
             before = text[max(0, window[0][1] - 22) : window[0][1]]
             title = bool(CAPS_CONTEXT.search(before))
-            known = normalize(words[0]).casefold() in _FIRST_FOLDED
+            known = _stem_first_name(words[0]) in _FIRST_FOLDED
             if not (title or known):
                 continue
+            conf = 0.85 if title else 0.70
             findings.append(
                 Finding(
                     window[0][1],
                     window[-1][2],
                     "PERSON",
                     text[window[0][1] : window[-1][2]],
+                    confidence=conf,
+                    source="gazetteer",
+                    rule_id="name_caps",
                 )
             )
             used.update(range(index, index + size))

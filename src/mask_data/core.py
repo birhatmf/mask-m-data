@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import hashlib
+import hmac
 import os
 import re
 from collections import Counter
@@ -18,16 +19,71 @@ class Finding:
     end: int
     kind: str
     value: str
+    confidence: float = 1.0
+    source: str = "rule"
+    rule_id: str = ""
+
+
+@dataclass(frozen=True, slots=True)
+class MaskPolicy:
+    mask_all_dates: bool | None = None
+    min_confidence: float = 0.0
+    ocr_fuzzy: bool = True
+    mode: str = "redact"  # "redact" | "pseudonymize"
+    pseudonym_salt: str = ""
+
+    @property
+    def effective_mask_all_dates(self) -> bool:
+        if self.mask_all_dates is not None:
+            return self.mask_all_dates
+        return os.environ.get("MASK_DATA_MASK_ALL_DATES") == "1"
+
+    @property
+    def effective_salt(self) -> str:
+        return self.pseudonym_salt or os.environ.get("MASK_DATA_PSEUDONYM_SALT", "mask-data-default-salt")
+
+
+def pseudonym_token(kind: str, value: str, salt: str) -> str:
+    canonical = " ".join(normalize(value).casefold().split())
+    digest = hmac.new(salt.encode("utf-8"), f"{kind}:{canonical}".encode("utf-8"), hashlib.sha256).hexdigest()[:6]
+    return f"[{kind}_{digest}]"
+
+
+def confidence_band(confidence: float) -> str:
+    if confidence >= 0.85:
+        return "high"
+    if confidence >= 0.55:
+        return "medium"
+    return "low"
+
+
+LOOKALIKE_DIGITS = str.maketrans(
+    {
+        "O": "0",
+        "o": "0",
+        "D": "0",
+        "I": "1",
+        "l": "1",
+        "|": "1",
+        "İ": "1",
+        "ı": "1",
+        "S": "5",
+        "B": "8",
+        "Z": "2",
+        "G": "6",
+        "b": "6",
+    }
+)
 
 
 EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]+@[\w-]+(?:\.[\w-]+)+(?![\w.-])", re.UNICODE)
 TCKN = re.compile(r"(?<!\d)[1-9]\d{10}(?!\d)")
 SSN = re.compile(r"(?<!\d)\d{3}-\d{2}-\d{4}(?!\d)")
 PHONE = re.compile(
-    r"(?<![\w.])(?:\+?90[ ().-]*)?0?[ (]*[23458]\d{2}[ ).-]*\d{3}[ .-]*\d{2}[ .-]*\d{2}(?!\w)"
+    r"(?<![\w.])(?:(?:\+?90[ ().-]*)?0?[ (]*[23458]\d{2}[ ).-]*\d{3}[ .-]*\d{2}[ .-]*\d{2}|444[ .-]?\d{2}[ .-]?\d{2})(?!\w)"
 )
 # Standalone identifiers and narrative ages that appear without a field label.
-HOSPITAL_ID = re.compile(r"(?<!\w)(?:HOSP\d{5,}|MRN\d{4,}|BILL\d{4,})(?!\w)", re.IGNORECASE)
+HOSPITAL_ID = re.compile(r"(?<!\w)(?:HOSP\d{5,}|MRN\d{4,}|BILL\d{4,}|LNI\d{8,})(?!\w)", re.IGNORECASE)
 DOCTOR_ID = re.compile(r"(?<!\w)DR\d{3,}[A-Z]?(?!\w)")
 NARRATIVE_AGE = re.compile(r"(?<!\d)\d{1,3}-year-old(?!\w)", re.IGNORECASE)
 DATE_LIKE = re.compile(r"(?<!\d)(?:\d{1,2}[/.]\d{1,2}[/.]\d{2,4}|\d{4}[/.]\d{1,2}[/.]\d{1,2})(?!\d)")
@@ -46,7 +102,7 @@ def normalize(text: str) -> str:
 
 
 NUMBER = r"(?:numarasi|numara|number|no\.?|id|kodu)"
-OWNER = r"(?:(?:hasta(?:nin)?|alici|verici|donor)\s+)?"
+OWNER = r"(?:(?:hasta(?:nin)?|sigortali(?:nin)?|alici|verici|donor)\s+)?"
 NAME = r"(?:ad[i]?\s*(?:[/,;-]|ve)?\s*soyad[i]?|isim\s*[/,;-]?\s*soyisim|adi|soyadi|ad|soyad|name)"
 BIRTH = r"(?:dogum\s*(?:tarihi|tar\.?)|dog\.\s*tar\.?|d\.\s*(?:tarihi|t\.?)|date\s*of\s*birth|dob)"
 SEX = r"(?:cinsiyet[i]?|gender|sex)"
@@ -56,7 +112,7 @@ ID_PREFIX = r"(?:hasta|protokol|dosya|islem|muracaat|basvuru|kabul|tetkik|barkod
 
 # Clinical/administrative headings that stay intact but terminate a preceding value.
 BOUNDARY = (
-    r"tetkiki?\s*isteyen|raporu\s*onaylayan|laboratuvar\s*ruhsat\s*no|tescil\s*no|"
+    r"tetkiki?\s*isteyen|raporu\s*onaylayan|laboratuvar\s*ruhsat\s*no|"
     r"(?:tetkik|numune|ornek|uzman|test)\s*(?:istem|alma|alim|kabul|onay)\s*(?:tarih[i]?|zamani)(?:\s*/\s*saat)?|"
     r"(?:rapor|analiz|muayene|yatis|cikis|tani|tani|yazdirma|onay)\s*tarih[i]?|"
     r"(?:numune|ornek|doku)\s*(?:turu|adi)|(?:isteyen|gonderen)\s*(?:servis|klinik)|"
@@ -75,7 +131,7 @@ PROVIDER = (
     rf"(?:dr|prof|doc)\.?\s+{NAME}"
 )
 ORGANIZATION = (
-    rf"(?:kurum|hastane|birim|saglik\s*tesisi|laboratuvar|organization|organisation|hospital|"
+    rf"(?:kurum|hastane|birim|saglik\s*(?:tesisi|kurulusu)|sigorta\s*sirketi|laboratuvar|organization|organisation|hospital|"
     rf"facility|clinic|institution)(?:\s*(?:adi|adres[i]?|name))?"
 )
 LABEL_SOURCES = {
@@ -91,8 +147,8 @@ LABEL_SOURCES = {
     "TCKN": rf"{OWNER}(?:t\.?\s*c\.?\s*(?:kimlik\s*)?(?:{NUMBER})?|tckn|kimlik\s*{NUMBER}|national\s*id)",
     "SSN": r"(?:social\s*security(?:\s*(?:number|no))?|ssn)",
     "PATIENT_ID": rf"{OWNER}(?:(?:hucre|serum)\s+)?{ID_PREFIX}(?:\s*/\s*{ID_PREFIX})*\s*{NUMBER}|patient\s*id|accession\s*number|medical\s*record(?:\s*(?:number|no))?|mrn",
-    "IDENTIFIER": rf"(?:yabanci\s*kimlik|pasaport|sgk\s*(?:sicil)?|sigorta|yupass|medula)\s*(?:{NUMBER})?|(?:rapor\s*)?dogrulama\s*(?:kodu|no)|guid|passport(?:\s*{NUMBER})?|billing\s*(?:no|number)|bill\s*no|encounter(?:\s*(?:no|number))?|insurance(?:\s*{NUMBER})?",
-    "ADDRESS": rf"{OWNER}(?:ev\s*)?(?:adres[i]?|ikametgah(?:\s*adresi)?|address|street\s*address|location|konum|city|sehir|state|eyalet|country|ulke|zip(?:\s*code)?|postal\s*code|posta\s*kodu|province|ilce)(?:\s*(?:adi|name|no))?",
+    "IDENTIFIER": rf"(?:yabanci\s*kimlik|pasaport|sgk\s*(?:sicil)?|sigorta\s+{NUMBER}|yupass|medula)\s*(?:{NUMBER})?|(?:dip\.?\s*)?tesc(?:il)?\.?\s*(?:{NUMBER})?|(?:rapor\s*)?dogrulama\s*(?:kodu|no)|guid|passport(?:\s*{NUMBER})?|billing\s*(?:no|number)|bill\s*no|encounter(?:\s*(?:no|number))?|insurance(?:\s*{NUMBER})?",
+    "ADDRESS": rf"{OWNER}(?:ev\s*)?(?:adres[i]?(?:\s*[-/]\s*telefon)?|ikametgah(?:\s*adresi)?|address|street\s*address|location|konum|city|sehir|state|eyalet|country|ulke|zip(?:\s*code)?|postal\s*code|posta\s*kodu|province|ilce)(?:\s*(?:adi|name|no))?",
     "PHONE": rf"{OWNER}(?:(?:cep|ev|is|irtibat|gsm)\s*)?(?:telefon[u]?|tel\.?|gsm|phone|contact)(?:\s*{NUMBER})?|cep\s*(?:no|telefonu)?",
     "EMAIL": r"e\s*-?\s*pota(?:\s*adresi)?|e\s*-?\s*mail|email",
     "NATIONALITY": r"uyruk|uyrugu|nationality",
@@ -144,7 +200,7 @@ TITLE_NAME = re.compile(
 )
 ORG_SUFFIX = re.compile(
     r"(?<!\w)(?:INC|LLC|LTD|CORP|HOSPITAL|CLINIC|CENTER|CENTRE|INSTITUTE|LABORATORY|UNIVERSITY|"
-    r"HASTANES[İI]|TIP\s*MERKEZ[İI]|POL[İI]KL[İI]N[İI]Ğ[İI]|LABORATUVAR[I]?|MERKEZ[İI])(?!\w)",
+    r"HASTANES[İI]|TIP\s*MERKEZ[İI]|POL[İI]KL[İI]N[İI]Ğ[İI]|LABORATUVAR[I]?|MERKEZ[İI]|SİGORTA\s*A\.?\s*Ş\.?)(?!\w)",
     re.IGNORECASE,
 )
 STREET_ADDRESS = re.compile(
@@ -158,10 +214,20 @@ CITY_STATE_ZIP = re.compile(
     r"(?:[A-Z]{2}|[A-ZÇĞİÖŞÜ][\wçğıöşü'’-]+)\s+\d{5}(?:-\d{4})?(?!\d)",
     re.UNICODE,
 )
+TR_ADDRESS = re.compile(
+    r"(?<!\w)(?:[A-ZÇĞİÖŞÜ][\wçğıöşü'’-]+\s+){1,4}"
+    r"(?:Mah(?:allesi|\.)?|Cad(?:desi|\.)?|Sok(?:ak|ağı|\.)?|Bulv(?:arı|\.)?|Blv\.?)"
+    r"(?:[^\n]{0,80}(?:No\s*[:.]?\s*\d+[^\n]{0,40})?)?",
+    re.UNICODE,
+)
+OCR_TCKN_LIKE = re.compile(r"(?<!\w)[1-9OIl|SBZG][\dOoDIl|İıSBZbG]{10}(?!\w)")
 
 
 def label_kind(text: str) -> str | None:
-    match = FIELD_LABEL.fullmatch(normalize(text).strip(" \t\r\n:|-"))
+    cleaned = normalize(text).strip(" \t\r\n:|-")
+    if cleaned.casefold() in {"hekim", "doktor", "tabip"}:
+        return "PROVIDER"
+    match = FIELD_LABEL.fullmatch(cleaned)
     return match.lastgroup if match and match.lastgroup != "KEEP" else None
 
 
@@ -173,7 +239,15 @@ def _prefix_value(kind: str, text: str, start: int, end: int) -> Finding | None:
         if not piece:
             break
         if pattern.fullmatch(piece):
-            return Finding(start, start + len(piece), kind, text[start:start + len(piece)])
+            return Finding(
+                start,
+                start + len(piece),
+                kind,
+                text[start:start + len(piece)],
+                confidence=0.90,
+                source="label",
+                rule_id=f"label_prefix_{kind.lower()}",
+            )
     return None
 
 
@@ -185,7 +259,15 @@ def labelled_value(kind: str, text: str, start: int, end: int) -> Finding | None
     if kind == "KEEP" or end <= start or text[start] == "[":
         return None
     if VALUES[kind].fullmatch(normalize(text[start:end])):
-        return Finding(start, end, kind, text[start:end])
+        return Finding(
+            start,
+            end,
+            kind,
+            text[start:end],
+            confidence=0.94,
+            source="label",
+            rule_id=f"label_{kind.lower()}",
+        )
     if kind in PREFIX_SEARCH:
         return _prefix_value(kind, text, start, end)
     return None
@@ -240,8 +322,40 @@ def valid_tckn(value: str) -> bool:
     return digits[9] == tenth and digits[10] == sum(digits[:10]) % 10
 
 
-def _matches(pattern: re.Pattern[str], text: str, kind: str) -> list[Finding]:
-    return [Finding(match.start(), match.end(), kind, match.group()) for match in pattern.finditer(text)]
+def _matches(
+    pattern: re.Pattern[str],
+    text: str,
+    kind: str,
+    confidence: float = 0.90,
+    source: str = "regex",
+    rule_id: str = "",
+) -> list[Finding]:
+    return [
+        Finding(match.start(), match.end(), kind, match.group(), confidence=confidence, source=source, rule_id=rule_id)
+        for match in pattern.finditer(text)
+    ]
+
+
+def _ocr_fuzzy_tckn_findings(text: str) -> list[Finding]:
+    findings: list[Finding] = []
+    for match in OCR_TCKN_LIKE.finditer(text):
+        raw = match.group()
+        if raw.isdigit():
+            continue
+        repaired = raw.translate(LOOKALIKE_DIGITS)
+        if valid_tckn(repaired):
+            findings.append(
+                Finding(
+                    match.start(),
+                    match.end(),
+                    "TCKN",
+                    raw,
+                    confidence=0.78,
+                    source="ocr_fuzzy",
+                    rule_id="tckn_ocr_fuzzy",
+                )
+            )
+    return findings
 
 
 def _heuristic_findings(text: str) -> list[Finding]:
@@ -249,19 +363,39 @@ def _heuristic_findings(text: str) -> list[Finding]:
     findings: list[Finding] = []
     for match in TITLE_NAME.finditer(text):
         start, end = match.span("name")
-        findings.append(Finding(start, end, "PROVIDER", text[start:end]))
+        findings.append(
+            Finding(start, end, "PROVIDER", text[start:end], confidence=0.86, source="heuristic", rule_id="title_name")
+        )
     for match in ORG_SUFFIX.finditer(text):
         start, end = match.start(), match.end()
+        newline_hops = 0
         for _ in range(7):
-            head = re.search(r"([A-ZÇĞİÖŞÜ][\wçğıöşü&.,'’/-]*)\s*$", text[:start])
-            if not head or "\n" in text[head.end():start] or text[head.end():start].count(" ") > 1:
+            head = re.search(r"([A-ZÇĞİÖŞÜ][\wçğıöşü&.,'’/-]*)(\s*)$", text[:start])
+            if not head:
+                break
+            word, gap = head.group(1), head.group(2)
+            if any(ch.isdigit() for ch in word) or label_kind(word) is not None:
+                break
+            if "\n" in gap:
+                if newline_hops >= 1 or gap.count("\n") > 1:
+                    break
+                newline_hops += 1
+            elif gap.count(" ") > 1:
                 break
             start = head.start()
-        if len(text[start:end].split()) >= 2 and "\n" not in text[start:end]:
-            findings.append(Finding(start, end, "ORGANIZATION", text[start:end]))
-    for pattern in (STREET_ADDRESS, CITY_STATE_ZIP):
+        if len(text[start:end].split()) >= 2:
+            findings.append(
+                Finding(start, end, "ORGANIZATION", text[start:end], confidence=0.82, source="heuristic", rule_id="org_suffix")
+            )
+    for pattern, rule_id in (
+        (STREET_ADDRESS, "street_address"),
+        (CITY_STATE_ZIP, "city_state_zip"),
+        (TR_ADDRESS, "tr_address"),
+    ):
         for match in pattern.finditer(text):
-            findings.append(Finding(match.start(), match.end(), "ADDRESS", match.group()))
+            findings.append(
+                Finding(match.start(), match.end(), "ADDRESS", match.group(), confidence=0.80, source="heuristic", rule_id=rule_id)
+            )
     return findings
 
 
@@ -269,7 +403,7 @@ def _policy_merge(findings: list[Finding]) -> list[Finding]:
     chosen: list[Finding] = []
     ranked = sorted(
         findings,
-        key=lambda item: (-KIND_PRIORITY.get(item.kind, 10), -(item.end - item.start), item.start),
+        key=lambda item: (-KIND_PRIORITY.get(item.kind, 10), -item.confidence, -(item.end - item.start), item.start),
     )
     for item in ranked:
         if not any(item.start < other.end and other.start < item.end for other in chosen):
@@ -285,60 +419,90 @@ def repeat_findings(text: str, findings: list[Finding]) -> list[Finding]:
     case-insensitively; single tokens are matched case-sensitively so a surname
     that is also a common word ("Sağlam") is not over-redacted in lowercase form.
     """
-    known_full: set[tuple[str, str]] = set()
-    known_tokens: set[tuple[str, str]] = set()
+    known_full: dict[tuple[str, str], float] = {}
+    known_tokens: dict[tuple[str, str], float] = {}
     for item in findings:
         value = item.value.strip()
         if item.kind in {"PERSON", "PROVIDER"}:
             if len(value.split()) >= 2 or len(value) >= 4:
-                known_full.add((item.kind, value))
+                key = (item.kind, value)
+                known_full[key] = max(known_full.get(key, 0.0), item.confidence)
             for token in normalize(value).split():
                 if len(token) >= 6:
-                    known_tokens.add((item.kind, token))
+                    tkey = (item.kind, token)
+                    known_tokens[tkey] = max(known_tokens.get(tkey, 0.0), item.confidence)
         elif item.kind == "ORGANIZATION" and len(value.split()) >= 2:
-            known_full.add((item.kind, value))
+            key = (item.kind, value)
+            known_full[key] = max(known_full.get(key, 0.0), item.confidence)
         elif item.kind in {"TCKN", "SSN", "PATIENT_ID", "IDENTIFIER"} and len(value) >= 6 and any(char.isdigit() for char in value):
-            known_full.add((item.kind, value))
+            key = (item.kind, value)
+            known_full[key] = max(known_full.get(key, 0.0), item.confidence)
 
     normalized = normalize(text)
-    for kind, value in known_full:
+    for (kind, value), orig_conf in known_full.items():
         pattern = re.compile(r"(?<!\w)" + r"\s+".join(re.escape(part) for part in normalize(value).split()) + r"(?!\w)", re.IGNORECASE)
+        conf = round(min(0.95, max(0.75, orig_conf)), 2)
         for match in pattern.finditer(normalized):
-            findings.append(Finding(match.start(), match.end(), kind, text[match.start():match.end()]))
-    for kind, token in known_tokens:
+            findings.append(
+                Finding(match.start(), match.end(), kind, text[match.start():match.end()], confidence=conf, source="repeat", rule_id="repeat_full")
+            )
+    for (kind, token), orig_conf in known_tokens.items():
         pattern = re.compile(r"(?<!\w)" + re.escape(token) + r"(?!\w)")
+        conf = round(min(0.78, max(0.62, orig_conf * 0.8)), 2)
         for match in pattern.finditer(normalized):
-            findings.append(Finding(match.start(), match.end(), kind, text[match.start():match.end()]))
+            findings.append(
+                Finding(match.start(), match.end(), kind, text[match.start():match.end()], confidence=conf, source="repeat", rule_id="repeat_token")
+            )
     return _policy_merge(findings)
 
 
-def detect(text: str) -> list[Finding]:
-    findings = _labelled_findings(text) + _matches(EMAIL, text, "EMAIL")
+def detect(text: str, policy: MaskPolicy | None = None) -> list[Finding]:
+    active_policy = policy or MaskPolicy()
+    findings = _labelled_findings(text) + _matches(EMAIL, text, "EMAIL", confidence=0.97, rule_id="email")
     findings += [
-        Finding(match.start(), match.end(), "TCKN", match.group())
+        Finding(match.start(), match.end(), "TCKN", match.group(), confidence=0.98, source="checksum", rule_id="tckn_checksum")
         for match in TCKN.finditer(text)
         if valid_tckn(match.group())
     ]
-    findings += _matches(SSN, text, "SSN")
-    findings += _matches(HOSPITAL_ID, text, "IDENTIFIER")
-    findings += _matches(DOCTOR_ID, text, "IDENTIFIER")
-    findings += _matches(NARRATIVE_AGE, text, "AGE")
-    if MASK_ALL_DATES:
-        findings += _matches(DATE_LIKE, text, "DATE")
+    if active_policy.ocr_fuzzy:
+        findings += _ocr_fuzzy_tckn_findings(text)
+    findings += _matches(SSN, text, "SSN", confidence=0.90, rule_id="ssn")
+    findings += _matches(HOSPITAL_ID, text, "IDENTIFIER", confidence=0.91, rule_id="hospital_id")
+    findings += _matches(DOCTOR_ID, text, "IDENTIFIER", confidence=0.91, rule_id="doctor_id")
+    findings += _matches(NARRATIVE_AGE, text, "AGE", confidence=0.86, rule_id="narrative_age")
+    if MASK_ALL_DATES or active_policy.effective_mask_all_dates:
+        findings += _matches(DATE_LIKE, text, "DATE", confidence=0.85, rule_id="date_like")
     findings += _heuristic_findings(text)
     from .names import find_caps_names, find_names
 
     findings += find_names(text)
     findings += find_caps_names(text)
     # A labelled ID may look like a phone number; its explicit field wins.
-    findings += [item for item in _matches(PHONE, text, "PHONE") if not any(item.start < other.end and other.start < item.end for other in findings)]
-    return repeat_findings(text, _policy_merge(findings))
+    findings += [
+        item
+        for item in _matches(PHONE, text, "PHONE", confidence=0.88, rule_id="phone")
+        if not any(item.start < other.end and other.start < item.end for other in findings)
+    ]
+    merged = repeat_findings(text, _policy_merge(findings))
+    if active_policy.min_confidence > 0:
+        merged = [item for item in merged if item.confidence >= active_policy.min_confidence]
+    return merged
 
 
-def mask_text(text: str, findings: list[Finding] | None = None) -> str:
+def mask_text(
+    text: str,
+    findings: list[Finding] | None = None,
+    policy: MaskPolicy | None = None,
+) -> str:
+    active_policy = policy or MaskPolicy()
+    items = findings if findings is not None else detect(text, policy=active_policy)
     masked = text
-    for item in reversed(findings if findings is not None else detect(text)):
-        masked = masked[: item.start] + f"[{item.kind}]" + masked[item.end :]
+    for item in reversed(items):
+        if active_policy.mode == "pseudonymize":
+            replacement = pseudonym_token(item.kind, item.value, active_policy.effective_salt)
+        else:
+            replacement = f"[{item.kind}]"
+        masked = masked[: item.start] + replacement + masked[item.end :]
     return masked
 
 
@@ -352,10 +516,17 @@ def fingerprint(path: Path) -> str:
 
 def report(format_name: str, source: Path, output: Path, findings: list[Finding]) -> dict[str, object]:
     counts = Counter(item.kind for item in findings)
-    detectors = Counter(
-        "pattern" if item.kind in {"EMAIL", "TCKN", "SSN", "PHONE"} else "label_or_heuristic"
+    detectors = Counter(item.source or "rule" for item in findings)
+    audit_events = [
+        {
+            "kind": item.kind,
+            "confidence": round(item.confidence, 2),
+            "band": confidence_band(item.confidence),
+            "source": item.source,
+            "rule_id": item.rule_id,
+        }
         for item in findings
-    )
+    ]
     return {
         "format": format_name,
         "input_sha256": fingerprint(source),
@@ -363,5 +534,6 @@ def report(format_name: str, source: Path, output: Path, findings: list[Finding]
         "redacted": len(findings),
         "counts": dict(sorted(counts.items())),
         "detector_sources": dict(sorted(detectors.items())),
+        "audit_events": audit_events,
         "manual_review_required": True,
     }

@@ -9,13 +9,17 @@ from pathlib import Path
 from typing import Annotated
 
 import uvicorn
+from dataclasses import asdict
 from fastapi import FastAPI, File, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from openpyxl.utils.exceptions import InvalidFileException
+from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
+from starlette.concurrency import run_in_threadpool
 
 from .core import MaskingError
+from .editor import STORE, apply_session, inspect_file
 from .formats import ACCEPT, CATEGORIES, FORMATS
 from .logging_setup import configure_logging, describe
 
@@ -96,7 +100,7 @@ async def mask(file: Annotated[UploadFile, File(description="PDF or XLSX hospita
         if size == 0:
             raise HTTPException(400, "Boş olmayan bir belge seçin.")
         _validate_signature(source, extension)
-        result = fmt.masker(source, output)
+        result = await run_in_threadpool(fmt.masker, source, output)
     except HTTPException:
         temporary.cleanup()
         raise
@@ -127,6 +131,121 @@ async def mask(file: Annotated[UploadFile, File(description="PDF or XLSX hospita
         },
         background=BackgroundTask(temporary.cleanup),
     )
+
+
+class ManualBox(BaseModel):
+    page: int = 0
+    rect: list[float] = Field(min_length=4, max_length=4)
+    kind: str = "MANUAL"
+
+
+class ApplyRequest(BaseModel):
+    session_id: str
+    approved_ids: list[str] = Field(default_factory=list)
+    manual_boxes: list[ManualBox] = Field(default_factory=list)
+
+
+@app.post("/api/inspect")
+async def api_inspect(file: Annotated[UploadFile, File(description="Document to inspect")]):
+    extension = Path(file.filename or "").suffix.lower()
+    fmt = FORMATS.get(extension)
+    if fmt is None:
+        raise HTTPException(415, "Desteklenmeyen dosya biçimi.")
+
+    temporary = tempfile.TemporaryDirectory(prefix="mask-data-edit-")
+    source = Path(temporary.name) / f"source{extension}"
+    size = 0
+    try:
+        with source.open("wb") as destination:
+            while chunk := await file.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_UPLOAD_BYTES:
+                    raise HTTPException(413, "Dosya 50 MB sınırını aşıyor.")
+                destination.write(chunk)
+        if size == 0:
+            raise HTTPException(400, "Boş olmayan bir belge seçin.")
+        _validate_signature(source, extension)
+        session = await run_in_threadpool(inspect_file, source, extension, temporary)
+    except HTTPException:
+        temporary.cleanup()
+        raise
+    except (MaskingError, OSError, ValueError, BadZipFile, InvalidFileException, KeyError) as error:
+        temporary.cleanup()
+        logger.warning("ön inceleme reddedildi: %s", describe(error))
+        raise HTTPException(422, str(error)) from error
+    except Exception as error:  # noqa: BLE001
+        temporary.cleanup()
+        logger.exception("beklenmeyen ön inceleme hatası")
+        raise HTTPException(500, describe(error)) from error
+    finally:
+        await file.close()
+
+    return {
+        "session_id": session.session_id,
+        "category": session.category,
+        "extension": session.extension,
+        "pages": session.pages,
+        "findings": [asdict(item) for item in session.findings],
+    }
+
+
+@app.get("/api/session/{session_id}/page/{page_number}", response_class=FileResponse)
+def session_page(session_id: str, page_number: int) -> FileResponse:
+    session = STORE.get(session_id)
+    if session is None:
+        raise HTTPException(404, "Oturum bulunamadı veya süresi doldu.")
+    page_path = Path(session.temp_dir.name) / f"page_{page_number}.png"
+    if not page_path.is_file():
+        raise HTTPException(404, "Sayfa bulunamadı.")
+    return FileResponse(page_path, media_type="image/png")
+
+
+@app.post("/api/apply", response_class=FileResponse)
+async def api_apply(payload: ApplyRequest):
+    session = STORE.pop(payload.session_id)
+    if session is None:
+        raise HTTPException(404, "Oturum bulunamadı veya süresi doldu.")
+    fmt = FORMATS[session.extension]
+    try:
+        output, result = await run_in_threadpool(
+            apply_session,
+            session,
+            set(payload.approved_ids),
+            [box.model_dump() for box in payload.manual_boxes],
+        )
+    except (MaskingError, OSError, ValueError, KeyError) as error:
+        session.cleanup()
+        raise HTTPException(422, str(error)) from error
+    except Exception as error:  # noqa: BLE001
+        session.cleanup()
+        logger.exception("beklenmeyen uygulama hatası")
+        raise HTTPException(500, describe(error)) from error
+
+    counts = base64.urlsafe_b64encode(
+        json.dumps(result["counts"], separators=(",", ":")).encode()
+    ).decode()
+    download_name = f"guvenli-{fmt.output_noun}{session.extension}"
+    return FileResponse(
+        output,
+        media_type=fmt.media_type,
+        filename=download_name,
+        headers={
+            "X-Mask-Redacted": str(result["redacted"]),
+            "X-Mask-Counts": counts,
+            "X-Mask-Review": "completed" if not result.get("manual_review_required", True) else "required",
+            "X-Mask-Filename": download_name,
+        },
+        background=BackgroundTask(session.cleanup),
+    )
+
+
+@app.delete("/api/session/{session_id}")
+def session_cancel(session_id: str) -> dict[str, bool]:
+    session = STORE.pop(session_id)
+    if session is not None:
+        session.cleanup()
+        return {"deleted": True}
+    return {"deleted": False}
 
 
 def main() -> None:

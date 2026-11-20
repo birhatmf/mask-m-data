@@ -19,12 +19,20 @@ PROPERTIES = (
 
 
 def _iter_paragraphs(container):
+    from docx.oxml.ns import qn
+    from docx.text.paragraph import Paragraph
+
     for paragraph in getattr(container, "paragraphs", []):
         yield paragraph
     for table in getattr(container, "tables", []):
         for row in table.rows:
             for cell in row.cells:
                 yield from _iter_paragraphs(cell)
+    element = getattr(container, "_element", None)
+    if element is not None:
+        for txbx in element.findall(f".//{qn('w:txbxContent')}"):
+            for p_elem in txbx.findall(f".//{qn('w:p')}"):
+                yield Paragraph(p_elem, container)
 
 
 def _mask_paragraph(paragraph) -> list[Finding]:
