@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import tempfile
+from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
@@ -75,14 +76,50 @@ def mask_next_to_sources(sources: Iterable[Path]) -> list[BatchResult]:
 
 
 def mask_many(
-    sources: Iterable[Path], output_directory: Path, progress: Progress | None = None
+    sources: Iterable[Path],
+    output_directory: Path,
+    progress: Progress | None = None,
+    workers: int = 1,
 ) -> list[BatchResult]:
     files = list(dict.fromkeys(Path(source).resolve() for source in sources))
     output_directory = Path(output_directory).resolve()
     output_directory.mkdir(parents=True, exist_ok=True)
-    results: list[BatchResult] = []
-    counters: dict[str, int] = {}
 
+    if workers > 1 and len(files) > 1:
+        counters: dict[str, int] = {}
+        planned: list[tuple[int, Path, Path | None]] = []
+        for index, source in enumerate(files):
+            extension = source.suffix.lower()
+            if extension in FORMATS:
+                seq = counters.get(extension, 0) + 1
+                counters[extension] = seq
+                output = _available_output(output_directory, extension, seq)
+                planned.append((index, source, output))
+            else:
+                planned.append((index, source, None))
+        ordered: list[BatchResult | None] = [None] * len(files)
+        with ProcessPoolExecutor(max_workers=workers) as pool:
+            future_map = {}
+            for index, source, output in planned:
+                if progress:
+                    progress(index, len(files), None)
+                if output is None:
+                    res = BatchResult(source, None, 0, {}, "Desteklenmeyen dosya biçimi.")
+                    ordered[index] = res
+                    if progress:
+                        progress(index, len(files), res)
+                else:
+                    future_map[pool.submit(_mask_to_output, source, output)] = index
+            for future in as_completed(future_map):
+                idx = future_map[future]
+                res = future.result()
+                ordered[idx] = res
+                if progress:
+                    progress(idx, len(files), res)
+        return [item for item in ordered if item is not None]
+
+    results: list[BatchResult] = []
+    counters = {}
     for index, source in enumerate(files):
         if progress:
             progress(index, len(files), None)

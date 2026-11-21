@@ -51,6 +51,17 @@ def _redact_cells(workbook) -> list[Finding]:
                 else:
                     cell.value = f"[{detected[0].kind}]"
                 cell.hyperlink = None
+        for hf_name in ("oddHeader", "evenHeader", "firstHeader", "oddFooter", "evenFooter", "firstFooter"):
+            hf = getattr(sheet, hf_name, None)
+            if hf is None:
+                continue
+            for part_name in ("left", "center", "right"):
+                part = getattr(hf, part_name, None)
+                if part is not None and part.text:
+                    detected = detect(part.text)
+                    if detected:
+                        findings.extend(detected)
+                        part.text = mask_text(part.text, detected)
     return findings
 
 

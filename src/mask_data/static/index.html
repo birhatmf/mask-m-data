@@ -66,10 +66,15 @@
           <span><strong id="file-name"></strong><small id="file-size"></small></span>
           <button type="button" id="clear-file">Kaldır</button>
         </div>
-        <button class="primary-action" id="submit-button" type="submit" disabled>
-          <span>Kimlik verilerini maskele</span>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 5 7 7-7 7-1.4-1.4 4.6-4.6H4v-2h12.2l-4.6-4.6L13 5Z"/></svg>
-        </button>
+        <div class="action-row">
+          <button class="primary-action" id="submit-button" type="submit" disabled>
+            <span>Kimlik verilerini maskele</span>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 5 7 7-7 7-1.4-1.4 4.6-4.6H4v-2h12.2l-4.6-4.6L13 5Z"/></svg>
+          </button>
+          <button class="secondary-action" id="inspect-button" type="button" disabled>
+            <span>İncele &amp; Elle Düzenle</span>
+          </button>
+        </div>
       </form>
 
       <div class="processing" id="processing" aria-live="polite" hidden>
@@ -95,6 +100,63 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10l3.5-3.5 1.4 1.4-5.9 5.9-5.9-5.9 1.4-1.4L11 13V3ZM5 19h14v2H5v-2Z"/></svg>
         </a>
         <p class="review-note">Paylaşmadan önce siyah alanları ve klinik içeriği son kez gözle kontrol edin.</p>
+      </div>
+    </section>
+    <section class="editor-panel" id="editor-panel" aria-labelledby="editor-title" hidden>
+      <div class="editor-toolbar">
+        <div>
+          <p class="step">İNTERAKTİF İNCELEME STÜDYOSU</p>
+          <h2 id="editor-title">Kutuları doğrulayın veya elle alan çizin</h2>
+        </div>
+        <div class="editor-controls">
+          <label class="threshold-control">
+            <span>Güven eşiği: <strong id="threshold-value">%55</strong></span>
+            <input id="threshold-slider" type="range" min="0" max="100" step="5" value="55">
+          </label>
+          <label class="manual-kind-control">
+            <span>Elle çizim türü:</span>
+            <select id="manual-kind">
+              <option value="PERSON">Ad-Soyad</option>
+              <option value="TCKN">TCKN</option>
+              <option value="PHONE">Telefon</option>
+              <option value="EMAIL">E-posta</option>
+              <option value="ADDRESS">Adres</option>
+              <option value="PATIENT_ID">Protokol / Dosya No</option>
+              <option value="SIGNATURE">İmza / Kaşe</option>
+              <option value="MANUAL">Diğer (Manuel)</option>
+            </select>
+          </label>
+          <button type="button" class="ghost-btn" id="cancel-editor">İptal</button>
+          <button type="button" class="apply-btn" id="apply-editor">Seçilenleri Kalıcı Maskele</button>
+        </div>
+      </div>
+
+      <div class="editor-legend">
+        <span><i class="dot high"></i> %85–100 Kesin</span>
+        <span><i class="dot medium"></i> %55–84 Şüpheli (İncele)</span>
+        <span><i class="dot low"></i> &lt;%55 Düşük Öneri</span>
+        <span><i class="dot manual"></i> Elle Çizilen</span>
+        <span class="legend-hint">Kutuya tıklayarak kaldır/ekle · Boş alana sürükleyerek yeni kutu çiz</span>
+      </div>
+
+      <div class="editor-body">
+        <div class="canvas-column">
+          <div class="page-nav" id="page-nav" hidden>
+            <button type="button" id="prev-page">← Önceki</button>
+            <span id="page-indicator">Sayfa 1 / 1</span>
+            <button type="button" id="next-page">Sonraki →</button>
+          </div>
+          <div class="canvas-stage" id="canvas-stage">
+            <img id="page-image" alt="Belge sayfası önizlemesi" draggable="false">
+            <svg id="overlay-svg" class="overlay-svg"></svg>
+          </div>
+        </div>
+        <aside class="editor-sidebar">
+          <div class="sidebar-head">
+            <h3>Tespit Edilen Alanlar (<span id="selected-count">0</span>)</h3>
+          </div>
+          <ul class="findings-list" id="findings-list"></ul>
+        </aside>
       </div>
     </section>
   </main>
