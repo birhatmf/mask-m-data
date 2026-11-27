@@ -1,9 +1,4 @@
-"""Eski ikili Excel (.xls) maskeleme.
-
-`xlrd` ile okur, `xlwt` ile yazar. Biçimlendirme, birleşik hücreler ve formüller
-korunmaz (değerler korunur); bu, paylaşım için maskelenmiş bir kopya üretmek
-için yeterlidir. Maskeleme mantığı `xlsx` ile aynıdır.
-"""
+"""Eski ikili Excel (.xls) maskeleme (iki geçişli belge hafızası destekli)."""
 
 from __future__ import annotations
 
@@ -12,7 +7,7 @@ from pathlib import Path
 import xlrd
 import xlwt
 
-from .core import Finding, MaskingError, detect, label_kind, mask_text, report
+from .core import Finding, MaskingError, detect, label_kind, mask_text, repeat_findings, report
 
 
 def _as_text(cell: xlrd.sheet.Cell, book: xlrd.book.Book) -> str:
@@ -28,16 +23,20 @@ def _as_text(cell: xlrd.sheet.Cell, book: xlrd.book.Book) -> str:
     return str(cell.value)
 
 
-def _neighbour_label(rows: list[list], masked: list[list[bool]], row: int, column: int) -> bool:
+def _neighbour_label_kind(rows: list[list], masked: list[list[bool]], row: int, column: int) -> str | None:
     neighbours: list = []
     if column > 0:
         neighbours.append(rows[row][column - 1])
     if row > 0:
-        # Tamamlanmış yatay etiket/değer çifti, sonraki satır için başlık sayılmaz.
         right_masked = column + 1 < len(masked[row - 1]) and masked[row - 1][column + 1]
         if not right_masked:
             neighbours.append(rows[row - 1][column])
-    return any(isinstance(value, str) and label_kind(value) is not None for value in neighbours)
+    for value in neighbours:
+        if isinstance(value, str):
+            kind = label_kind(value)
+            if kind is not None:
+                return kind
+    return None
 
 
 def mask_xls(source: Path, output: Path) -> dict[str, object]:
@@ -50,10 +49,16 @@ def mask_xls(source: Path, output: Path) -> dict[str, object]:
 
     book = xlrd.open_workbook(str(source), formatting_info=False)
     findings: list[Finding] = []
+    doc_seeds: list[Finding] = []
+    # (sheet_index, row, col, ctype, raw_value, rendered_text)
+    pending_text_writes: list[tuple[int, int, int, str]] = []
+    sheet_outputs: list[tuple[xlwt.Worksheet, list[list], list[list[bool]]]] = []
+
     dest = xlwt.Workbook(encoding="utf-8")
     date_style = xlwt.easyxf(num_format_str="YYYY-MM-DD HH:MM:SS")
 
-    for sheet in book.sheets():
+    # 1. Geçiş: tespit + belge geneli tohum toplama
+    for sheet_idx, sheet in enumerate(book.sheets()):
         rows = [[sheet.cell_value(r, c) for c in range(sheet.ncols)] for r in range(sheet.nrows)]
         masked = [[False] * sheet.ncols for _ in range(sheet.nrows)]
         out = dest.add_sheet(sheet.name[:31] or "Sheet", cell_overwrite_ok=True)
@@ -61,6 +66,7 @@ def mask_xls(source: Path, output: Path) -> dict[str, object]:
             out.visibility = sheet.visibility
         except Exception:  # noqa: BLE001
             pass
+        sheet_outputs.append((out, rows, masked))
         for row in range(sheet.nrows):
             for column in range(sheet.ncols):
                 cell = sheet.cell(row, column)
@@ -72,21 +78,28 @@ def mask_xls(source: Path, output: Path) -> dict[str, object]:
                         out.write(row, column, text_value)
                         continue
                     detected = detect(text_value)
-                    if not detected and _neighbour_label(rows, masked, row, column):
+                    neighbour_kind = _neighbour_label_kind(rows, masked, row, column) if not detected else None
+                    if not detected and neighbour_kind is not None:
                         detected = [Finding(0, len(text_value), "LABELLED_VALUE", text_value)]
+                        if neighbour_kind in {"PERSON", "PROVIDER", "ORGANIZATION", "TCKN", "PATIENT_ID", "IDENTIFIER"}:
+                            doc_seeds.append(Finding(0, len(text_value), neighbour_kind, text_value, confidence=0.92, source="label"))
                     if detected:
                         findings.extend(detected)
+                        doc_seeds.extend(detected)
                         out.write(row, column, mask_text(text_value, detected))
                         masked[row][column] = True
                     else:
                         out.write(row, column, text_value)
+                        pending_text_writes.append((sheet_idx, row, column, text_value))
                     continue
 
                 detected = detect(text_value)
-                if not detected and cell.ctype == xlrd.XL_CELL_DATE and _neighbour_label(rows, masked, row, column):
+                neighbour_kind = _neighbour_label_kind(rows, masked, row, column) if not detected else None
+                if not detected and cell.ctype == xlrd.XL_CELL_DATE and neighbour_kind is not None:
                     detected = [Finding(0, len(text_value), "LABELLED_VALUE", text_value)]
                 if detected:
                     findings.extend(detected)
+                    doc_seeds.extend(detected)
                     out.write(row, column, f"[{detected[0].kind}]")
                     masked[row][column] = True
                 elif cell.ctype == xlrd.XL_CELL_DATE:
@@ -97,6 +110,16 @@ def mask_xls(source: Path, output: Path) -> dict[str, object]:
                     continue
                 else:
                     out.write(row, column, cell.value)
+
+    # 2. Geçiş: diğer hücre/sayfalardaki etiketsiz ad/ID tekrarlarını temizle
+    if doc_seeds and pending_text_writes:
+        for sheet_idx, row, column, text_value in pending_text_writes:
+            propagated = repeat_findings(text_value, [], extra_seeds=doc_seeds)
+            if propagated:
+                findings.extend(propagated)
+                out, _rows, masked = sheet_outputs[sheet_idx]
+                out.write(row, column, mask_text(text_value, propagated))
+                masked[row][column] = True
 
     dest.save(str(output))
 

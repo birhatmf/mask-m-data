@@ -12,7 +12,21 @@ pil_data, pil_binaries, pil_hidden = collect_all("PIL")
 
 datas = zxing_data + pil_data
 binaries = zxing_binaries + pil_binaries
-hiddenimports = zxing_hidden + pil_hidden + ["pytesseract", "docx", "xlrd", "xlwt"]
+hiddenimports = zxing_hidden + pil_hidden + ["pytesseract", "docx", "xlrd", "xlwt", "numpy"]
+
+for optional_pkg in ("onnxruntime", "tokenizers", "rapidocr"):
+    try:
+        pkg_data, pkg_bins, pkg_hidden = collect_all(optional_pkg)
+        datas += pkg_data
+        binaries += pkg_bins
+        hiddenimports += pkg_hidden
+    except Exception:
+        pass
+
+# Yerel ONNX modelleri (varsa) pakete doğrudan gömülür (tam çevrimdışı dağıtım).
+bundled_models = os.environ.get("MASK_DATA_MODELS_DIR") or os.path.join(project_root, "models")
+if os.path.isdir(bundled_models):
+    datas.append((bundled_models, "models"))
 
 # shortcut: bundles the build machine's Tesseract + language data; release builds
 # should ship a pinned tesseract binary per platform instead of the local one.

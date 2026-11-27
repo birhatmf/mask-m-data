@@ -5,7 +5,7 @@ from pathlib import Path
 
 from openpyxl import load_workbook
 
-from .core import Finding, MaskingError, detect, label_kind, mask_text, report
+from .core import Finding, MaskingError, detect, label_kind, mask_text, repeat_findings, report
 
 
 def _labelled(sheet, row: int, column: int) -> bool:
@@ -14,19 +14,35 @@ def _labelled(sheet, row: int, column: int) -> bool:
         neighbours.append(sheet.cell(row, column - 1).value)
     if row > 1:
         previous_value = sheet.cell(row - 1, column + 1).value if column < sheet.max_column else None
-        # A completed horizontal label/value pair is not a header for the next row.
         horizontal_pair = isinstance(previous_value, str) and previous_value.startswith("[") and previous_value.endswith("]")
         if not horizontal_pair:
             neighbours.append(sheet.cell(row - 1, column).value)
-    return any(
-        isinstance(value, str)
-        and label_kind(value) is not None
-        for value in neighbours
-    )
+    return any(isinstance(value, str) and label_kind(value) is not None for value in neighbours)
+
+
+def _neighbour_label_kind(sheet, row: int, column: int) -> str | None:
+    neighbours = []
+    if column > 1:
+        neighbours.append(sheet.cell(row, column - 1).value)
+    if row > 1:
+        previous_value = sheet.cell(row - 1, column + 1).value if column < sheet.max_column else None
+        horizontal_pair = isinstance(previous_value, str) and previous_value.startswith("[") and previous_value.endswith("]")
+        if not horizontal_pair:
+            neighbours.append(sheet.cell(row - 1, column).value)
+    for value in neighbours:
+        if isinstance(value, str):
+            kind = label_kind(value)
+            if kind is not None:
+                return kind
+    return None
 
 
 def _redact_cells(workbook) -> list[Finding]:
     findings: list[Finding] = []
+    doc_seeds: list[Finding] = []
+    unmasked_text_cells: list[object] = []
+
+    # 1. Geçiş: hücre bazlı tespit + etiket komşuluğu + belge hafızası tohumlama
     for sheet in workbook.worksheets:
         for row in sheet.iter_rows():
             for cell in row:
@@ -39,13 +55,20 @@ def _redact_cells(workbook) -> list[Finding]:
                     continue
                 rendered = value.isoformat() if isinstance(value, (date, datetime)) else str(value)
                 detected = detect(rendered)
-                if not detected and _labelled(sheet, cell.row, cell.column):
+                neighbour_kind = _neighbour_label_kind(sheet, cell.row, cell.column) if not detected else None
+                if not detected and neighbour_kind is not None:
                     detected = [Finding(0, len(rendered), "LABELLED_VALUE", rendered)]
+                    # Komşu etiket PERSON/PROVIDER/ORGANIZATION ise gerçek değerini 2. geçiş için tohumla
+                    if neighbour_kind in {"PERSON", "PROVIDER", "ORGANIZATION", "TCKN", "PATIENT_ID", "IDENTIFIER"}:
+                        doc_seeds.append(Finding(0, len(rendered), neighbour_kind, rendered, confidence=0.92, source="label"))
                 if not detected:
                     if cell.hyperlink and detect(str(cell.hyperlink.target)):
                         cell.hyperlink = None
+                    if isinstance(value, str) and not value.startswith("="):
+                        unmasked_text_cells.append(cell)
                     continue
                 findings.extend(detected)
+                doc_seeds.extend(detected)
                 if isinstance(value, str) and not value.startswith("="):
                     cell.value = mask_text(value, detected)
                 else:
@@ -61,7 +84,21 @@ def _redact_cells(workbook) -> list[Finding]:
                     detected = detect(part.text)
                     if detected:
                         findings.extend(detected)
+                        doc_seeds.extend(detected)
                         part.text = mask_text(part.text, detected)
+
+    # 2. Geçiş: diğer hücre/sayfalarda etiketsiz geçen bilinen ad/ID tekrarlarını temizle
+    if doc_seeds and unmasked_text_cells:
+        for cell in unmasked_text_cells:
+            text_val = cell.value
+            if not isinstance(text_val, str) or not text_val.strip():
+                continue
+            propagated = repeat_findings(text_val, [], extra_seeds=doc_seeds)
+            if propagated:
+                findings.extend(propagated)
+                cell.value = mask_text(text_val, propagated)
+                cell.hyperlink = None
+
     return findings
 
 

@@ -43,6 +43,108 @@ FIRST_NAMES = {
     "oğuzhan", "fevzi", "özgün", "cüneyt", "hüseyin", "sinem", "tuğçe",
     "cem", "fügen", "oktay", "kamuran", "bilgehan", "özen", "togay", "vatan",
     "sevim", "selçuk", "gökalp",
+    # genişletilmiş Türkiye nüfus yaygın adları (NER kapalıyken yüksek recall için)
+    "abdurrahman", "adil", "adnan", "akif", "akın", "alaattin", "alparslan",
+    "altan", "anıl", "arif", "aslan", "atilla", "ayhan", "aytekin", "aziz",
+    "baki", "bayram", "bedirhan", "bekir", "berat", "berkay", "bilal", "birol",
+    "bünyamin", "cafer", "cahit", "caner", "cemal", "cemil", "cengiz", "cevdet",
+    "cihan", "cihat", "coşkun", "davut", "doğukan", "dursun", "ekrem", "emin",
+    "emir", "emirhan", "emrah", "ender", "engin", "enver", "erdi", "erdoğan",
+    "eren", "ergün", "erhan", "erkan", "erol", "ersin", "ertuğrul", "eşref",
+    "eyüp", "fahrettin", "fahri", "faruk", "ferdi", "feridun", "ferit", "fırat",
+    "fikret", "fuat", "furkan", "galip", "gökçe", "göksel", "güven", "halit",
+    "haluk", "hamdi", "hamit", "hamza", "harun", "haydar", "hayrettin", "hayri",
+    "hikmet", "hilmi", "hüsamettin", "ılgaz", "ibrahim", "idris", "ihsan",
+    "ilhan", "ilyas", "irfan", "isa", "iskender", "izzet", "kamil", "kazım",
+    "kenan", "kerem", "kerim", "kıvanç", "koray", "kubilay", "kudret", "kürşat",
+    "lokman", "lütfi", "mahir", "mahmut", "mansur", "mazhar", "mecnun", "memduh",
+    "menderes", "mevlüt", "mikail", "mithat", "muammer", "muhammed", "muharrem",
+    "muhittin", "muhsin", "muratcan", "musa", "muzaffer", "mücahit", "mümin",
+    "münir", "müslüm", "naci", "nadir", "nail", "namık", "nazım", "nazmi",
+    "necati", "necdet", "necip", "necmettin", "nevzat", "neyzen", "nizamettin",
+    "nuh", "numan", "nurettin", "nurullah", "nusret", "okyanus", "olcay",
+    "onurcan", "orçun", "orkun", "ozan", "ömercan", "özcan", "özkan", "raif",
+    "ramis", "rasim", "raşit", "recai", "refik", "remzi", "reşat", "reşit",
+    "rıdvan", "rıfat", "ruhi", "sabahattin", "sabri", "sadettin", "sadi",
+    "sadullah", "saffet", "sait", "salih", "salim", "samed", "savaş", "sebahattin",
+    "seçkin", "sefa", "sefer", "selahattin", "selami", "semih", "sercan",
+    "serdar", "sergen", "servet", "seyfi", "seyfettin", "seyit", "sezai",
+    "sezgin", "sıdkı", "sıtkı", "suat", "suphi", "şaban", "şakir", "şemsi",
+    "şenol", "şerafettin", "şerif", "şevket", "şevki", "şükrü", "taha", "tahir",
+    "tahsin", "talat", "talha", "tamer", "tarkan", "taylan", "tayyar", "tekın",
+    "tekin", "temel", "tevfik", "timur", "tufan", "tugay", "tuğrul", "tuna",
+    "tunahan", "tuncer", "turan", "turhan", "ufuk", "uğurcan", "ulaş", "ural",
+    "veysel", "vahap", "vahdettin", "vahit", "vehbi", "yakup", "yalçın", "yaman",
+    "yener", "yıldıray", "yıldırım", "yunusemre", "yüksel", "zekai", "zekeriya",
+    "zeki", "ziya", "zübeyir", "zühtü",
+    # yaygın kadın adları
+    "açelya", "adalet", "afife", "ahu", "akile", "aleyna", "almila", "arife",
+    "aseman", "aslıhan", "asude", "asuman", "asya", "ayça", "aydan", "ayfer",
+    "aygül", "aygün", "ayla", "aynur", "ayperi", "aysel", "aysu", "aysun",
+    "ayşegül", "ayşen", "ayşenur", "ayten", "azime", "azize", "azra", "bade",
+    "bahar", "banu", "bedriye", "begüm", "behice", "behiye", "belgin", "belkıs",
+    "belma", "bengü", "berfin", "beril", "berivan", "berrak", "berrin", "beste",
+    "beyhan", "beyza", "bihter", "bilge", "bingül", "binnaz", "birgül", "buket",
+    "burçak", "burçin", "büşra", "cahide", "canay", "candan", "cansel", "cemile",
+    "cemre", "cennet", "cevahir", "cevriye", "ceyda", "ceylan", "çağla", "çiçek",
+    "defne", "demet", "derya", "dicle", "didem", "dilan", "dilay", "dilber",
+    "dilara", "dilruba", "dilşad", "doğa", "döndü", "döne", "duduhan", "dürdane",
+    "ebrar", "ecem", "ecrin", "efnan", "ela", "elçin", "elifnur", "elmas",
+    "elvan", "emel", "emriye", "esma", "esmanur", "esmeray", "evren", "eylül",
+    "fadime", "fahriye", "fatmanur", "fatos", "fatoş", "fazilet", "fehime",
+    "feray", "ferda", "feride", "feriha", "fethiye", "fevziye", "feyza", "fidan",
+    "figen", "fikriye", "firdevs", "fulya", "gamzenur", "gaye", "gonca", "gökçen",
+    "gönül", "gözde", "gülay", "gülbahar", "gülben", "gülcan", "gülçin", "güldane",
+    "gülden", "güler", "gülfem", "gülhan", "gülizar", "güllü", "gülnaz", "gülnur",
+    "gülperi", "gülseren", "gülsüm", "gülşah", "gülşen", "gülten", "günay",
+    "güneş", "güngör", "habibe", "hacer", "hafize", "halide", "halime", "hamide",
+    "hamiye", "hanife", "hanım", "hasibe", "hasret", "havva", "hayat", "hayriye",
+    "hazal", "hazan", "hazar", "hediye", "helin", "hera", "hicran", "hilal",
+    "hira", "hiranur", "huriye", "hüsna", "hüsniye", "ılgın", "ırmak", "ışık",
+    "ışıl", "içim", "ikbal", "ikra", "ilayda", "ilgin", "ilknur", "imran",
+    "inayet", "inci", "itır", "jale", "jülide", "kader", "kamile", "kardelen",
+    "kevsar", "kevser", "kezban", "kıymet", "kibariye", "kumru", "lale", "lamia",
+    "latife", "leman", "lerzan", "leyli", "lütfiye", "macide", "makbule", "manolya",
+    "mediha", "medine", "mehtap", "melek", "meliha", "melike", "melisa", "menekşe",
+    "meral", "meriç", "meryem", "mesude", "mevlüde", "mihriban", "mira", "miray",
+    "mualla", "muazzez", "muhaddis", "mukaddes", "münevver", "münire", "mürüvvet",
+    "müşerref", "müzeyyen", "naciye", "nadide", "nadire", "nagehan", "nahide",
+    "naile", "naime", "nalan", "nazan", "nazife", "nazire", "naziye", "nazmiye",
+    "nebile", "necla", "nefis", "nefise", "nehir", "neriman", "nermin", "nesibe",
+    "neslihan", "nesrin", "neval", "nevin", "nevriye", "nezihe", "nida", "nigar",
+    "nihal", "nihan", "nil", "nilay", "nilgün", "nimet", "nisa", "nisan",
+    "nisanur", "nuran", "nuray", "nurcan", "nurdan", "nurgül", "nurhan", "nuriye",
+    "nursel", "nursen", "nurşen", "nurten", "oya", "ömür", "öykü", "özge",
+    "öznur", "pakize", "pelın", "pelin", "pembe", "perihan", "pervin", "petek",
+    "piraye", "rabia", "rahime", "rahşan", "ramize", "rana", "ravza", "raziye",
+    "refika", "remziye", "rengin", "resmiye", "reyhan", "rezan", "rukiye",
+    "rumeysa", "rümeysa", "saadet", "sabahat", "sabiha", "sabriye", "sacide",
+    "sadberk", "sadika", "sadıka", "safiye", "sahra", "saime", "sakine", "saliha",
+    "samime", "saniye", "satı", "sebahat", "seçil", "seda", "sedef", "seden",
+    "seher", "selcan", "selda", "selen", "selma", "selva", "selvi", "selvinaz",
+    "semiha", "semra", "sena", "senem", "seray", "seren", "serenay", "sermin",
+    "serra", "sertap", "sevcan", "sevda", "sevde", "sevgi", "sevil", "sevilay",
+    "sevin", "seyhan", "sezen", "sezer", "sezgi", "sıddıka", "sidika", "simay",
+    "simge", "sine", "solmaz", "sude", "sudenaz", "sudenur", "suzan", "sultan",
+    "sümeyra", "sümeyye", "süreyya", "süheyla", "şadiye", "şafak", "şahika",
+    "şaziye", "şebnem", "şefika", "şehriban", "şeker", "şengül", "şenay", "şerife",
+    "şermin", "şevval", "şeyda", "şeyma", "şirin", "şükran", "şükriye", "taliha",
+    "tansu", "tenzile", "tomris", "tuana", "tuba", "tuğçe", "tulay", "tülin",
+    "türkan", "ulviye", "umay", "ummuhan", "ümmü", "ümmühan", "ülker", "ülkü",
+    "ümran", "ünsal", "vahide", "vasfiye", "vecide", "vesile", "vildan", "yağmur",
+    "yaprak", "yaren", "yelda", "yeliz", "yeter", "yıldız", "yonca", "yurdagül",
+    "yüksel", "zahide", "zarife", "zekiye", "zeliha", "zennure", "zeren", "zerrin",
+    "zeyneb", "zinnur", "zöhre", "zübeyde", "zühal", "zuhal", "züleyha", "zülfiye",
+    "zümra", "zümrüt",
+}
+
+# Hem özel ad hem yaygın cins isim olan kelimeler (tek başına değil, güçlü bağlam/soyad ile puan alır)
+AMBIGUOUS_FIRST_NAMES = {
+    "damla", "deniz", "kaya", "ipek", "pınar", "gül", "nur", "barış", "ümit",
+    "zafer", "sağlam", "vatan", "evrim", "doğa", "hayat", "bahar", "çiçek",
+    "güneş", "ışık", "inci", "şeker", "yıldız", "yaprak", "ırmak", "nehir",
+    "yağmur", "savaş", "aslan", "demir", "çelik", "aydın", "toprak", "yaman",
+    "şafak", "nisan", "eylül", "hazal", "hasret", "kader", "melek", "su",
 }
 
 DRUG_SUFFIXES = (
@@ -100,6 +202,7 @@ MEDICAL_WORDS = {
 }
 
 _FIRST_FOLDED = {normalize(name).casefold() for name in FIRST_NAMES}
+_AMBIGUOUS_FOLDED = {normalize(name).casefold() for name in AMBIGUOUS_FIRST_NAMES}
 _SENTENCE_FOLDED = {normalize(word).casefold() for word in SENTENCE_WORDS}
 _MEDICAL_FOLDED = {normalize(word).casefold() for word in MEDICAL_WORDS}
 
@@ -167,8 +270,10 @@ def _score(
     context = bool(CONTEXT_BEFORE.search(before))
 
     score = 0
-    if folded_names[0] in _FIRST_FOLDED:
-        score += 3
+    first_in_gaz = folded_names[0] in _FIRST_FOLDED
+    first_ambiguous = folded_names[0] in _AMBIGUOUS_FOLDED
+    if first_in_gaz:
+        score += 2 if first_ambiguous else 3
     elif any(name in _FIRST_FOLDED for name in folded_names[1:]):
         score += 1
     if key_occurrences >= 2:
@@ -178,11 +283,15 @@ def _score(
     if all(len(name) >= 3 for name in names):
         score += 1
 
-    if folded_names[0] not in _FIRST_FOLDED and len(names[0]) <= 4 and names[0].isupper():
+    if not first_in_gaz and len(names[0]) <= 4 and names[0].isupper():
+        return 0
+    # Cins isim çakışmalı adlar ("Damla", "Sağlam") tek başına 2 kelimelik bir ifadede
+    # bağlam veya belge içi tekrar olmadan zayıf kalır.
+    if first_ambiguous and not context and key_occurrences < 2 and not all(len(name) >= 4 for name in names):
         return 0
     # Yalnızca tekrar sinyali yetmez; tıbbi terimler de tekrar eder. Ad, ilk
     # token'ın gazeteer'da olması ya da bir unvan bağlamı gerektirir.
-    strong = folded_names[0] in _FIRST_FOLDED or context
+    strong = first_in_gaz or context
     return score if strong else 0
 
 

@@ -13,7 +13,7 @@ import pymupdf
 from .core import MaskingError, confidence_band, detect, repeat_findings, report
 from .formats import FORMATS
 from .image import SAVE_FORMAT, _barcode_rectangles as image_barcodes
-from .layout import group_rectangles
+from .layout import group_rectangles, spatial_kv_findings
 from . import ocr
 from .pdf import (
     _barcode_rectangles as pdf_barcodes,
@@ -122,7 +122,8 @@ def _inspect_pdf(session_id: str, temp_path: Path, source: Path) -> tuple[list[d
             detect(text)
             + _table_findings(text, boxes)
             + _column_findings(text, boxes)
-            + _time_attached_names(text),
+            + _time_attached_names(text)
+            + spatial_kv_findings(text, boxes),
         )
         page_dims: dict[int, tuple[float, float]] = {}
         for page_num, page in enumerate(doc):
@@ -142,7 +143,7 @@ def _inspect_pdf(session_id: str, temp_path: Path, source: Path) -> tuple[list[d
             )
 
         for idx, finding in enumerate(findings):
-            rects_by_page = group_rectangles(finding, boxes)
+            rects_by_page = group_rectangles(finding, boxes, mode="auto")
             if not rects_by_page:
                 continue
             by_page: dict[int, list[list[float]]] = {}
@@ -207,7 +208,14 @@ def _inspect_image(session_id: str, temp_path: Path, source: Path) -> tuple[list
         }
     ]
     text, boxes = ocr.ocr_boxes(image)
-    findings = repeat_findings(text, detect(text))
+    findings = repeat_findings(
+        text,
+        detect(text)
+        + _table_findings(text, boxes)
+        + _column_findings(text, boxes)
+        + _time_attached_names(text)
+        + spatial_kv_findings(text, boxes),
+    )
     editor_findings: list[EditorFinding] = []
     for idx, finding in enumerate(findings):
         rects = [_norm_rect(rect, w, h) for _p, rect in group_rectangles(finding, boxes, mode="pad")]

@@ -11,3 +11,6 @@ tmp/
 pdf-deid-dataset-main/
 .commandcode/
 *.pdf
+models/
+hatali-tarama/
+.claude/

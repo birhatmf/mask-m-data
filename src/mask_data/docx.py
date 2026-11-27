@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .core import Finding, MaskingError, detect, report
+from .core import Finding, MaskingError, detect, repeat_findings, report
 
 PROPERTIES = (
     "author",
@@ -35,11 +35,15 @@ def _iter_paragraphs(container):
                 yield Paragraph(p_elem, container)
 
 
-def _mask_paragraph(paragraph) -> list[Finding]:
-    text = paragraph.text
-    if not text.strip():
-        return []
-    findings = detect(text)
+def _all_paragraphs(document):
+    paragraphs = list(_iter_paragraphs(document))
+    for section in document.sections:
+        for container in (section.header, section.footer):
+            paragraphs.extend(_iter_paragraphs(container))
+    return paragraphs
+
+
+def _apply_findings_to_paragraph(paragraph, findings: list[Finding]) -> list[Finding]:
     if not findings:
         return []
 
@@ -73,6 +77,16 @@ def _mask_paragraph(paragraph) -> list[Finding]:
     return findings
 
 
+def _mask_paragraph(paragraph, extra_seeds: list[Finding] | None = None) -> list[Finding]:
+    text = paragraph.text
+    if not text.strip():
+        return []
+    findings = detect(text)
+    if extra_seeds:
+        findings = repeat_findings(text, findings, extra_seeds=extra_seeds)
+    return _apply_findings_to_paragraph(paragraph, findings)
+
+
 def mask_docx(source: Path, output: Path) -> dict[str, object]:
     from docx import Document
 
@@ -84,13 +98,26 @@ def mask_docx(source: Path, output: Path) -> dict[str, object]:
     output.parent.mkdir(parents=True, exist_ok=True)
 
     document = Document(source)
+    paragraphs = _all_paragraphs(document)
+
+    # 1. Geçiş: tüm paragraflardan belge geneli varlık hafızasını topla
+    per_paragraph_findings: list[tuple[object, str, list[Finding]]] = []
+    doc_seeds: list[Finding] = []
+    for paragraph in paragraphs:
+        text = paragraph.text
+        if not text.strip():
+            continue
+        found = detect(text)
+        per_paragraph_findings.append((paragraph, text, found))
+        doc_seeds.extend(found)
+
+    # 2. Geçiş: başlık/üstbilgide bulunan ad/ID'leri tüm serbest paragraflara yay
     findings: list[Finding] = []
-    for paragraph in _iter_paragraphs(document):
-        findings.extend(_mask_paragraph(paragraph))
-    for section in document.sections:
-        for container in (section.header, section.footer):
-            for paragraph in _iter_paragraphs(container):
-                findings.extend(_mask_paragraph(paragraph))
+    for paragraph, text, found in per_paragraph_findings:
+        propagated = repeat_findings(text, found, extra_seeds=doc_seeds)
+        if propagated:
+            findings.extend(_apply_findings_to_paragraph(paragraph, propagated))
+
     for name in PROPERTIES:
         try:
             setattr(document.core_properties, name, "")
@@ -99,7 +126,7 @@ def mask_docx(source: Path, output: Path) -> dict[str, object]:
     document.save(output)
 
     check = Document(output)
-    remaining = [found for paragraph in _iter_paragraphs(check) for found in detect(paragraph.text)]
+    remaining = [found for paragraph in _all_paragraphs(check) for found in detect(paragraph.text)]
     if remaining:
         output.unlink(missing_ok=True)
         kinds = ", ".join(sorted({found.kind for found in remaining}))
