@@ -119,6 +119,12 @@ PUBLIC_NON_PII_ENTITIES = frozenset(
         "turkiye cumhuriyeti", "republic of turkiye",
         "sosyal guvenlik kurumu", "sgk", "icisleri bakanligi", "t.c. icisleri bakanligi",
         "saglik bakanligi", "t.c. saglik bakanligi", "milli egitim bakanligi",
+        "calisma ve sosyal guvenlik", "calisma ve sosyal guvenlik bakanligi",
+        "t.c. calisma ve sosyal guvenlik bakanligi",
+        "ticaret bakanligi", "t.c. ticaret bakanligi",
+        "hazine ve maliye bakanligi", "adalet bakanligi", "sanayi ve teknoloji bakanligi",
+        "turkiye odalar ve borsalar birligi", "tobb", "turk ticaret kanunu",
+        "kisisel verileri koruma kurumu", "kvkk", "e-devlet", "e-nabiz",
         "yuksekogretim kurulu", "yok", "dekanlik", "mudurluk", "rektorluk",
     }
 )
@@ -130,6 +136,33 @@ NER_KIND_MIN_SCORE: dict[str, float] = {
     "ADDRESS": 0.75,
     "ORGANIZATION": 0.78,
 }
+
+# Doğrudan KVKK/PII veri setiyle eğitilmiş modeller (ModernBERT-TR, ersanbil KVKK) daha iyi kalibrelidir
+KVKK_NER_KIND_MIN_SCORE: dict[str, float] = {
+    "PERSON": 0.56,
+    "PROVIDER": 0.56,
+    "ADDRESS": 0.58,
+    "ORGANIZATION": 0.62,
+    "TCKN": 0.60,
+    "PHONE": 0.58,
+    "EMAIL": 0.58,
+    "IBAN": 0.60,
+    "BIRTH_DATE": 0.60,
+    "IDENTIFIER": 0.62,
+}
+
+_KVKK_NER_RULE_IDS = frozenset(
+    {
+        "ner_kisi_ad_soyad", "ner_adres", "ner_posta_kodu", "ner_tuzel_kisi",
+        "ner_tckn", "ner_telefon", "ner_email", "ner_dogum_tarihi", "ner_iban_tr",
+        "ner_plaka", "ner_pasaport_no", "ner_kimlik_belge_no", "ner_surucu_belgesi_no",
+        "ner_vkn", "ner_mersis_no", "ner_hesap_no", "ner_kart_no",
+        "ner_ettn_efatura_id", "ner_ip_adres", "ner_swift_bic",
+        "ner_person", "ner_address", "ner_org_company", "ner_tax_office",
+    }
+)
+
+_PERSON_TITLE_WORDS = frozenset({"dr", "prof", "doc", "uzm", "op", "yrd", "dt", "ecz"})
 
 # Bir kurum/üniversite/cadde adının parçası olan özel isimler ("Celal Bayar Üniversitesi") kişi sayılmasın
 INSTITUTION_RIGHT_SUFFIX = re.compile(
@@ -205,6 +238,12 @@ def calibrate_findings(
             score -= 0.45
 
         # 2) İlaç / tıbbi eponim / doz / branş / ICD-10 kontrolü
+        norm_right_ctx = normalize(right_ctx)
+        if item.source == "ner" and item.kind == "IDENTIFIER":
+            compact_id = re.sub(r"[\s./_-]+", "", item.value)
+            if len(compact_id) < 6 or sum(1 for ch in compact_id if ch.isdigit()) < 3:
+                score -= 0.65
+
         if item.kind in {"PERSON", "PROVIDER", "ORGANIZATION", "ADDRESS"}:
             folded_val = " ".join(normalize(item.value).casefold().split())
             val_words = [w.strip(".,:;()'-/") for w in folded_val.split() if w.strip(".,:;()'-/")]
@@ -214,13 +253,14 @@ def calibrate_findings(
                 score -= 0.75
 
             # "Celal Bayar Üniversitesi" gibi kurum adının içindeki tarihi özel ismi PERSON sanma
-            if item.kind == "PERSON" and INSTITUTION_RIGHT_SUFFIX.match(right_ctx):
+            # (Türkçe büyük İ/Ü için normalize(right_ctx) kullanılır)
+            if item.kind == "PERSON" and INSTITUTION_RIGHT_SUFFIX.match(norm_right_ctx):
                 score -= 0.65
 
-            # Tek kelimelik il/ülke adı (ör. "Manisa", "İzmir") adres bağlamı yoksa NER ADDRESS olmasın
+            # Tek kelimelik il/ülke/cadde adı (ör. "Manisa", "CUMHURİYET") adres bağlamı yoksa NER ADDRESS olmasın
             if item.source == "ner" and item.kind == "ADDRESS" and len(val_words) == 1:
                 if not POSITIVE_ADDRESS_CONTEXT.search(left_ctx[-36:]):
-                    score -= 0.45
+                    score -= 0.50
 
             # OCR bozuk harf dizileri (ünlü/ünsüz oranı bozuk veya harf-rakam karışık NER PERSON)
             if item.source == "ner" and item.kind == "PERSON":
@@ -253,19 +293,21 @@ def calibrate_findings(
                         if item.value.isupper() or len(val_words) <= 2:
                             score -= 0.55
                 elif item.kind == "PERSON":
-                    # Tümü büyük harfli cümle/tanı parçaları (ör. "İŞE GİRME ÖNCESİ MUAYENE") kişi değildir
-                    if any(w in ALLCAPS_NON_PERSON_WORDS or w in _ADMIN_FOLDED for w in val_words):
+                    # Tümü büyük harfli cümle/tanı parçaları (ör. "İŞE GİRME ÖNCESİ MUAYENE") kişi değildir.
+                    # Unvan sözcükleri ("Prof.", "Dr.", "Uzm.") kişi adının parçası olabilir, ceza almamalı.
+                    non_title_words = [w for w in val_words if w not in _PERSON_TITLE_WORDS]
+                    if any(w in ALLCAPS_NON_PERSON_WORDS or w in _ADMIN_FOLDED for w in non_title_words):
                         score -= 0.60
-                    elif item.value.isupper() and len(val_words) > 3:
+                    elif item.value.isupper() and len(non_title_words) > 3:
                         score -= 0.45
 
             if _is_clinical_eponym_or_drug(item.value, around):
                 score -= 0.50
-            elif item.kind in {"PERSON", "ADDRESS"} and IMMEDIATE_RIGHT_CLINICAL.match(right_ctx):
+            elif item.kind in {"PERSON", "ADDRESS"} and IMMEDIATE_RIGHT_CLINICAL.match(norm_right_ctx):
                 # Hemen sağında doz veya "sendromu/lezyonu/hastalığı" varsa güçlü ceza
                 score -= 0.40
             # Türkçe cadde/mahalle isimleri ("Cemal Gürsel Caddesi", "Atatürk Mahallesi") PERSON değil ADDRESS parçasıdır
-            if item.kind == "PERSON" and IMMEDIATE_STREET_SUFFIX.match(right_ctx):
+            if item.kind == "PERSON" and IMMEDIATE_STREET_SUFFIX.match(norm_right_ctx):
                 score -= 0.55
 
         # 3) Pozitif bağlam desteği (Recall güçlendirici)
@@ -288,7 +330,13 @@ def calibrate_findings(
                 score -= 0.35
 
         score = round(max(0.0, min(0.92 if item.source == "ner" else 0.98, score)), 3)
-        threshold = NER_KIND_MIN_SCORE.get(item.kind, 0.72) if item.source == "ner" else KIND_MIN_SCORE.get(item.kind, 0.50)
+        if item.source == "ner":
+            if item.rule_id in _KVKK_NER_RULE_IDS:
+                threshold = KVKK_NER_KIND_MIN_SCORE.get(item.kind, 0.60)
+            else:
+                threshold = NER_KIND_MIN_SCORE.get(item.kind, 0.72)
+        else:
+            threshold = KIND_MIN_SCORE.get(item.kind, 0.50)
         if score >= threshold:
             calibrated.append(
                 Finding(

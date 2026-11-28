@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Iterable
 
+from .core import MaskPolicy
 from .formats import FORMATS
 from .logging_setup import describe
 
@@ -48,7 +49,7 @@ def _available_sibling_output(source: Path) -> Path:
     return candidate
 
 
-def _mask_to_output(source: Path, output: Path) -> BatchResult:
+def _mask_to_output(source: Path, output: Path, policy: MaskPolicy | None = None) -> BatchResult:
     extension = source.suffix.lower()
     fmt = FORMATS.get(extension)
     if fmt is None:
@@ -61,7 +62,7 @@ def _mask_to_output(source: Path, output: Path) -> BatchResult:
     temporary = Path(temporary_name)
     temporary.unlink()
     try:
-        report = fmt.masker(source, temporary)
+        report = fmt.masker(source, temporary, policy=policy) if policy is not None else fmt.masker(source, temporary)
         os.replace(temporary, output)
         return BatchResult(source, output, int(report["redacted"]), dict(report["counts"]))
     except Exception as error:  # noqa: BLE001
@@ -70,9 +71,12 @@ def _mask_to_output(source: Path, output: Path) -> BatchResult:
         return BatchResult(source, None, 0, {}, describe(error))
 
 
-def mask_next_to_sources(sources: Iterable[Path]) -> list[BatchResult]:
+def mask_next_to_sources(
+    sources: Iterable[Path],
+    policy: MaskPolicy | None = None,
+) -> list[BatchResult]:
     files = list(dict.fromkeys(Path(source).resolve() for source in sources))
-    return [_mask_to_output(source, _available_sibling_output(source)) for source in files]
+    return [_mask_to_output(source, _available_sibling_output(source), policy=policy) for source in files]
 
 
 def mask_many(
@@ -80,6 +84,7 @@ def mask_many(
     output_directory: Path,
     progress: Progress | None = None,
     workers: int = 1,
+    policy: MaskPolicy | None = None,
 ) -> list[BatchResult]:
     files = list(dict.fromkeys(Path(source).resolve() for source in sources))
     output_directory = Path(output_directory).resolve()
@@ -109,7 +114,7 @@ def mask_many(
                     if progress:
                         progress(index, len(files), res)
                 else:
-                    future_map[pool.submit(_mask_to_output, source, output)] = index
+                    future_map[pool.submit(_mask_to_output, source, output, policy)] = index
             for future in as_completed(future_map):
                 idx = future_map[future]
                 res = future.result()
@@ -126,7 +131,7 @@ def mask_many(
         extension = source.suffix.lower()
         if extension in FORMATS:
             output = _available_output(output_directory, extension, counters.get(extension, 0) + 1)
-            result = _mask_to_output(source, output)
+            result = _mask_to_output(source, output, policy=policy)
             if result.ok:
                 counters[extension] = counters.get(extension, 0) + 1
         else:

@@ -96,6 +96,8 @@ def _get_rapidocr():
 
             params: dict[str, Any] = {
                 "Global.use_cls": True,
+                "EngineConfig.onnxruntime.intra_op_num_threads": max(1, min(4, os.cpu_count() or 1)),
+                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
                 "Det.engine_type": EngineType.ONNXRUNTIME,
                 "Cls.engine_type": EngineType.ONNXRUNTIME,
                 "Rec.engine_type": EngineType.ONNXRUNTIME,
@@ -366,7 +368,7 @@ def ocr_boxes(image, preprocess: bool = True) -> tuple[str, list[TextBox]]:
     return text, boxes
 
 
-def render_page(page, target_pixels: float = 3500.0):
+def render_page(page, target_pixels: float = 2200.0):
     """Sayfayı OCR ölçeğinde RGB görüntüye çevirir (kaşe temizliği için); `(image, scale)` döner."""
     import pymupdf
     from PIL import Image
@@ -376,11 +378,9 @@ def render_page(page, target_pixels: float = 3500.0):
     return Image.frombytes("RGB", (pixels.width, pixels.height), pixels.samples), scale
 
 
-def page_boxes(page, target_pixels: float = 3500.0) -> tuple[str, list[TextBox]]:
+def _map_ocr_boxes_to_page(page, boxes: list[TextBox], scale: float) -> list[TextBox]:
     import pymupdf
 
-    image, scale = render_page(page, target_pixels)
-    text, boxes = ocr_boxes(image)
     mapped = []
     for box in boxes:
         x0, y0, x1, y1 = box.rect
@@ -404,4 +404,21 @@ def page_boxes(page, target_pixels: float = 3500.0) -> tuple[str, list[TextBox]]
                 "ocr",
             )
         )
-    return text, mapped
+    return mapped
+
+
+def page_boxes(page, target_pixels: float = 2200.0) -> tuple[str, list[TextBox]]:
+    """Uyarlanabilir çözünürlüklü sayfa OCR'ı: 2200px hızlı geçiş, düşük güvende 3200px yedek."""
+    image, scale = render_page(page, target_pixels)
+    text, boxes = ocr_boxes(image)
+    if target_pixels <= 2400.0:
+        confs = [box.conf for box in boxes if box.conf >= 0]
+        mean_conf = (sum(confs) / len(confs)) if confs else 0.0
+        if len(boxes) < 4 or mean_conf < 0.72:
+            hi_image, hi_scale = render_page(page, 3200.0)
+            hi_text, hi_boxes = ocr_boxes(hi_image)
+            hi_confs = [box.conf for box in hi_boxes if box.conf >= 0]
+            hi_mean = (sum(hi_confs) / len(hi_confs)) if hi_confs else 0.0
+            if len(hi_boxes) * (0.4 + 0.6 * hi_mean) > len(boxes) * (0.4 + 0.6 * mean_conf) * 1.05:
+                return hi_text, _map_ocr_boxes_to_page(page, hi_boxes, hi_scale)
+    return text, _map_ocr_boxes_to_page(page, boxes, scale)

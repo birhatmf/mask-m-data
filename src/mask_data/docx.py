@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from .core import Finding, MaskingError, detect, repeat_findings, report
+from .core import Finding, MaskPolicy, MaskingError, detect, pseudonym_token, repeat_findings, report
 
 PROPERTIES = (
     "author",
@@ -43,9 +43,14 @@ def _all_paragraphs(document):
     return paragraphs
 
 
-def _apply_findings_to_paragraph(paragraph, findings: list[Finding]) -> list[Finding]:
+def _apply_findings_to_paragraph(
+    paragraph,
+    findings: list[Finding],
+    policy: MaskPolicy | None = None,
+) -> list[Finding]:
     if not findings:
         return []
+    active_policy = policy or MaskPolicy()
 
     runs = list(paragraph.runs)
     offsets: list[tuple[object, int]] = []
@@ -67,7 +72,14 @@ def _apply_findings_to_paragraph(paragraph, findings: list[Finding]) -> list[Fin
         for index, finding in enumerate(findings):
             left, right = max(finding.start, start), min(finding.end, end)
             if left < right:
-                replacement = f"[{finding.kind}]" if first_run.get(index) == run_index else ""
+                if first_run.get(index) == run_index:
+                    replacement = (
+                        pseudonym_token(finding.kind, finding.value, active_policy.effective_salt)
+                        if active_policy.mode == "pseudonymize"
+                        else f"[{finding.kind}]"
+                    )
+                else:
+                    replacement = ""
                 edits.append((left - start, right - start, replacement))
         if edits:
             new_text = run.text
@@ -77,19 +89,20 @@ def _apply_findings_to_paragraph(paragraph, findings: list[Finding]) -> list[Fin
     return findings
 
 
-def _mask_paragraph(paragraph, extra_seeds: list[Finding] | None = None) -> list[Finding]:
+def _mask_paragraph(paragraph, extra_seeds: list[Finding] | None = None, policy: MaskPolicy | None = None) -> list[Finding]:
     text = paragraph.text
     if not text.strip():
         return []
-    findings = detect(text)
+    findings = detect(text, policy=policy)
     if extra_seeds:
         findings = repeat_findings(text, findings, extra_seeds=extra_seeds)
-    return _apply_findings_to_paragraph(paragraph, findings)
+    return _apply_findings_to_paragraph(paragraph, findings, policy=policy)
 
 
-def mask_docx(source: Path, output: Path) -> dict[str, object]:
+def mask_docx(source: Path, output: Path, policy: MaskPolicy | None = None) -> dict[str, object]:
     from docx import Document
 
+    active_policy = policy or MaskPolicy()
     source, output = source.resolve(), output.resolve()
     if source == output:
         raise MaskingError("Kaynak dosyanın üzerine yazılamaz; farklı bir çıktı yolu seçin.")
@@ -107,7 +120,7 @@ def mask_docx(source: Path, output: Path) -> dict[str, object]:
         text = paragraph.text
         if not text.strip():
             continue
-        found = detect(text)
+        found = detect(text, policy=active_policy)
         per_paragraph_findings.append((paragraph, text, found))
         doc_seeds.extend(found)
 
@@ -116,7 +129,7 @@ def mask_docx(source: Path, output: Path) -> dict[str, object]:
     for paragraph, text, found in per_paragraph_findings:
         propagated = repeat_findings(text, found, extra_seeds=doc_seeds)
         if propagated:
-            findings.extend(_apply_findings_to_paragraph(paragraph, propagated))
+            findings.extend(_apply_findings_to_paragraph(paragraph, propagated, policy=active_policy))
 
     for name in PROPERTIES:
         try:
@@ -126,7 +139,7 @@ def mask_docx(source: Path, output: Path) -> dict[str, object]:
     document.save(output)
 
     check = Document(output)
-    remaining = [found for paragraph in _all_paragraphs(check) for found in detect(paragraph.text)]
+    remaining = [found for paragraph in _all_paragraphs(check) for found in detect(paragraph.text, policy=active_policy)]
     if remaining:
         output.unlink(missing_ok=True)
         kinds = ", ".join(sorted({found.kind for found in remaining}))

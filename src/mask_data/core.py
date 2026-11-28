@@ -32,6 +32,12 @@ class MaskPolicy:
     use_ner: bool = True
     mode: str = "redact"  # "redact" | "pseudonymize"
     pseudonym_salt: str = ""
+    preset: str = "medical"
+    exclude_kinds: frozenset[str] = frozenset()
+    allowlist: tuple[str, ...] = ()
+    denylist: tuple[str, ...] = ()
+    stamp_labels: bool = False
+    pdf_password: str = ""
 
     @property
     def effective_mask_all_dates(self) -> bool:
@@ -99,6 +105,18 @@ OCR_PHONE_LIKE = re.compile(
 MRZ_LINE = re.compile(r"(?<!\w)(?=[A-Z0-9<]{18,46}(?!\w))(?:[A-Z0-9<]*<<[A-Z0-9<]*|[A-Z0-9]<[A-Z]{3}[A-Z0-9<]{12,})(?!\w)")
 # T.C. Kimlik Kartı (TCKK) Seri Numarası: 1 harf + 2 rakam + 1 harf + 5 rakam (ör. A12B34567)
 TR_ID_SERIAL = re.compile(r"(?<!\w)[A-Z]\d{2}[A-Z]\d{5}(?!\w)")
+# Kredi kartı (Visa/MC/Amex/Troy/Discover: 4-4-4-4 veya bitişik 15-16 hane, Luhn doğrulamalı)
+CREDIT_CARD = re.compile(r"(?<!\d)(?:\d{4}[ -]?){3}\d{3,4}(?!\d)")
+# Türkiye araç plakası: 01-81 + 1-3 büyük harf + 2-4 rakam (yalnızca aynı satırda yatay boşluk, tıbbi birim/tahlil kodları hariç)
+TR_PLATE = re.compile(r"(?<!\w)(?:0[1-9]|[1-7]\d|8[01])[ \t]+[A-Z]{1,3}[ \t]+\d{2,4}(?!\w)")
+PLATE_UNIT_BLOCKERS = frozenset(
+    {
+        "MG", "ML", "MM", "CM", "KG", "GR", "IU", "DL", "UL", "PG", "NG", "MCG", "MEQ", "MMOL", "SEC", "MIN", "HR", "NO",
+        "AST", "ALT", "ALP", "GGT", "LDH", "CRP", "TSH", "ESR", "WBC", "RBC", "HGB", "HCT", "PLT", "MCV", "MCH", "INR", "BUN", "LDL", "HDL", "PSA", "AFP", "CEA", "BNP", "CK",
+    }
+)
+# Araç Şasi No (ISO 3779 VIN: 17 karakter, I/O/Q içermez, hem harf hem rakam içerir)
+VEHICLE_VIN = re.compile(r"(?<!\w)(?=[A-HJ-NPR-Z0-9]{17}(?!\w))(?=[A-HJ-NPR-Z0-9]*[A-HJ-NPR-Z])(?=[A-HJ-NPR-Z0-9]*\d)[A-HJ-NPR-Z0-9]{17}(?!\w)")
 # Standalone identifiers and narrative ages that appear without a field label.
 HOSPITAL_ID = re.compile(r"(?<!\w)(?:HOSP\d{5,}|MRN\d{4,}|BILL\d{4,}|LNI\d{8,})(?!\w)", re.IGNORECASE)
 DOCTOR_ID = re.compile(r"(?<!\w)DR\d{3,}[A-Z]?(?!\w)")
@@ -133,7 +151,7 @@ BIRTH = r"(?:dogum\s*(?:tarihi|tar\.?)|dog\.\s*tar\.?|d\.\s*(?:tarihi|t\.?)|date
 SEX = r"(?:cinsiyet[i]?|gender|sex)"
 AGE = r"(?:yas[i]?|age)"
 DEMOGRAPHIC = rf"(?:{BIRTH}|{SEX}|{AGE})"
-ID_PREFIX = r"(?:hasta|ogrenci|protokol|dosya|islem|muracaat|basvuru|kabul|tetkik|barkod|barkot|rapor|numune|ornek|biyopsi|sitoloji|erisim|accession|takip|provizyon|arsiv|kayit|istem|vergi|seri|belge|document|sicil)"
+ID_PREFIX = r"(?:hasta|ogrenci|protokol|dosya|islem|muracaat|basvuru|kabul|tetkik|barkod|barkot|rapor|numune|ornek|biyopsi|sitoloji|erisim|accession|takip|provizyon|arsiv|kayit|istem|vergi|seri|belge|document|sicil|police|hasar|zeyil|ruhsat|sasi|mersis)"
 
 # Clinical/administrative headings that stay intact but terminate a preceding value.
 # Yatay boşluk ([ \t]) kullanılır; böylece satır sonundaki bir değer sonraki satırın etiketiyle birleşip KEEP sayılmaz.
@@ -150,7 +168,8 @@ BOUNDARY = (
     r"kullandigi[ \t]+ilaclar|alerji(?:ler)?|vital[ \t]+bulgular|detay[ \t]+goruntule|"
     r"(?:on[ \t]+)?tani|tanisi?|bulgular|klinik[ \t]+(?:bilgi|oyku|tani)|sonuc(?:lar[i]?)?|"
     r"referans(?:[ \t]+araligi)?|tahlil|birim[i]?|tarih|saat|"
-    r"aciklama|yontem|endikasyon|kan[ \t]+grubu|sayfa|web[ \t]+adresi|"
+    r"aciklama|yontem|endikasyon|kan[ \t]+grubu|sayfa|"
+    r"(?:web|internet|portal|sistem|eposta)[ \t]+adresi|"
     r"diagnosis|findings|impression|medications?|reference(?:[ \t]+range)?|"
     r"procedure|specimen|method|indication|blood[ \t]+type"
 )
@@ -184,10 +203,10 @@ LABEL_SOURCES = {
     "SSN": r"(?:social\s*security(?:\s*(?:number|no))?|ssn)",
     "PATIENT_ID": rf"{OWNER}(?:(?:hucre|serum)\s+)?{ID_PREFIX}(?:\s*/\s*{ID_PREFIX})*\s*{NUMBER}|patient\s*id|accession\s*number|medical\s*record(?:\s*(?:number|no))?|mrn",
     "IDENTIFIER": (
-        rf"(?:yabanci\s*kimlik|pasaport|sgk\s*sicil|sigorta\s+{NUMBER}|yupass|medula|plaka|iban)\s*(?:{NUMBER})?|"
+        rf"(?:yabanci\s*kimlik|pasaport|sgk\s*sicil|sigorta\s+{NUMBER}|yupass|medula|plaka|iban|vkn|mersis|sasi|vin|police|hasar\s*dosya|provizyon|zeyil|ruhsat\s*seri)\s*(?:{NUMBER})?|"
         rf"(?:seri\s*no|document\s*no)(?:\s*/\s*(?:document\s*no|seri\s*no))?|"
         rf"(?:dip\.?\s*)?tesc(?:il)?\.?\s*(?:{NUMBER})?|(?:rapor\s*)?dogrulama\s*(?:kodu|no)|guid|"
-        rf"passport(?:\s*{NUMBER})?|billing\s*(?:no|number)|bill\s*no|encounter(?:\s*(?:no|number))?|insurance\s*{NUMBER}"
+        rf"passport(?:\s*{NUMBER})?|billing\s*(?:no|number)|bill\s*no|encounter(?:\s*(?:no|number))?|insurance\s*{NUMBER}|policy\s*{NUMBER}|claim\s*{NUMBER}"
     ),
     "ADDRESS": rf"{OWNER}(?:ev\s*)?(?:adres[i]?(?:\s*[-/]\s*telefon)?|ikametgah(?:\s*adresi)?|address|street\s*address|location|konum|city|sehir|state|eyalet|country|ulke|zip(?:\s*code)?|postal\s*code|posta\s*kodu|province|ilce)(?:\s*(?:adi|name|no))?",
     "PHONE": rf"{OWNER}(?:(?:cep|ev|is|irtibat|gsm)\s*)?(?:te[li]efon[u]?|tel\.?|gsm|phone|contact)(?:\s*{NUMBER})?|cep\s*(?:no|telefonu)?",
@@ -230,11 +249,13 @@ PREFIX_SEARCH = {"BIRTH_DATE", "TCKN", "SSN", "PATIENT_ID", "IDENTIFIER", "PHONE
 # Later entries win overlap only after higher priority is exhausted.
 KIND_PRIORITY = {
     "MRZ": 94,
+    "CREDIT_CARD": 93,
     "IBAN": 92,
-    "EMAIL": 90, "TCKN": 90, "SSN": 85, "PHONE": 80,
+    "EMAIL": 90, "TCKN": 90, "SSN": 85, "PHONE": 80, "PLATE": 78, "VIN": 78,
     "PROVIDER": 70, "PERSON": 70, "ORGANIZATION": 65, "ADDRESS": 65,
     "PATIENT_ID": 60, "IDENTIFIER": 60, "BIRTH_DATE": 60, "DEMOGRAPHIC": 55,
     "SSN_HEURISTIC": 50, "SEX": 40, "AGE": 35, "DATE": 20, "NATIONALITY": 30, "MARITAL_STATUS": 30,
+    "CUSTOM": 95,
 }
 
 # Türkçe serbest cümlelerin PERSON/PROVIDER etiketine yutulmasını önleyen fiil/bağlaç koruması.
@@ -246,7 +267,23 @@ PERSON_CLAUSE_BLOCKERS = frozenset(
         "normal", "negatif", "pozitif", "sinirlar", "icinde", "ilaclara", "sikayeti",
         "muayenesinde", "tedavisi", "geldi", "gitti", "yapildi", "alindi", "verildi",
         "detay", "goruntule", "yazdir", "indir", "kapat", "duzenle",
+        "okulu", "fakultesi", "bolumu", "mudurlugu", "baskanligi", "kurumu",
+        "odasi", "sinifi", "subesi", "birimi", "universitesi", "enstitusu",
+        "yuksekokulu", "ticaret", "sanayi", "bilgileri", "vardiya", "calisan",
+        "tarihi", "numarasi", "adresi", "telefonu", "belirtilmemis", "yok", "var",
+        "evet", "hayir", "tumu", "diger",
         "by", "of", "the", "from", "with", "until", "card", "republic",
+    }
+)
+
+ADDRESS_PROSE_BLOCKERS = frozenset(
+    {
+        "uzerinden", "0zerinden", "saglayacak", "ulasabilecek", "ulasabilecekleri",
+        "girmenizi", "sisteme", "sisterme", "sifreniz", "yapilacak", "yapilacaktir",
+        "bulunmaktadir", "gerekmektedir", "hukumleri", "kanunu", "kapsaminda",
+        "uyarinca", "duzenlenmistir", "alinmistir", "sozlesme", "isbu", "kvkk",
+        "mersis", "vardiya", "calisan", "bilgileri", "ticaret", "ogrenci", "isletmede",
+        "mesleki", "egitim", "yoktur", "vardir", "onerildi", "izlendi", "saptandi",
     }
 )
 
@@ -340,8 +377,42 @@ def _plausible_id_value(value: str) -> bool:
     # Gerçek bir kimlik/protokol/seri/vergi/öğrenci numarası en az 1 rakam veya maske '*' içerir
     if not any(ch.isdigit() or ch == "*" for ch in value):
         return False
+    # "43 12" gibi parçalı kısa 2+2 rakam gürültülerini ele; gerçek ID'ler en az 5 karakter (veya maskeli) olur
+    compact = re.sub(r"[\s./_-]+", "", value)
+    if "*" not in compact and len(compact) < 5:
+        return False
     if any(w.strip(".,:;()").casefold() in ID_PROSE_BLOCKERS for w in words):
         return False
+    return True
+
+
+def _plausible_address_value(value: str) -> bool:
+    """ADDRESS etiket değerinin boş kutu taşması (form başlığı) veya düz cümle olmamasını denetler."""
+    folded = normalize(value).casefold()
+    words = [w.strip(".,:;()\"'/-") for w in folded.split() if w.strip(".,:;()\"'/-")]
+    if not words:
+        return False
+    has_addr_cue = bool(
+        re.search(
+            r"\b(?:mah(?:alle|allesi)?|cad(?:de|desi)?|sok(?:ak|agi)?|bulv(?:ar|ari)?|blv|"
+            r"apt|apartman[i]?|sitesi|posta\s*kodu|koyu|street|ave|road|blvd)\b"
+            r"|\b(?:no|kat|daire)\s*[:.]?\s*\d",
+            folded,
+        )
+        or re.search(r"\b\d{5}\b", folded)
+        or "/" in value
+    )
+    if not has_addr_cue:
+        # Adres göstergesi yoksa ve başka bir form başlığı / düz cümle fiili içeriyorsa ele
+        if any(w in ADDRESS_PROSE_BLOCKERS for w in words):
+            return False
+        # Adres göstergesi olmayan 12+ kelimelik uzun metin bloğu düz paragraftır
+        if len(words) >= 12:
+            return False
+        # İlk satırın kendisi başka bir etiket/başlık gibi ("MERSİS No", "Ticaret") ise boş adres taşmasıdır
+        first_line = value.splitlines()[0].strip()
+        if label_kind(first_line) is not None:
+            return False
     return True
 
 
@@ -393,6 +464,8 @@ def labelled_value(kind: str, text: str, start: int, end: int) -> Finding | None
         return None
     if kind == "ORGANIZATION" and not _plausible_org_value(raw_value):
         return None
+    if kind == "ADDRESS" and not _plausible_address_value(raw_value):
+        return None
     if kind in {"PATIENT_ID", "IDENTIFIER"} and not _plausible_id_value(raw_value):
         if kind in PREFIX_SEARCH:
             return _prefix_value(kind, text, start, end)
@@ -421,7 +494,9 @@ def _labelled_findings(text: str) -> list[Finding]:
         {
             "ad", "adi", "soyad", "soyadi", "name", "konum", "location",
             "birim", "kurum", "hastane", "klinik", "laboratuvar",
-            "hastanin adi", "hasta adi", "adres", "telefon", "tel", "yas", "cinsiyet",
+            "hastanin adi", "hasta adi", "adres", "adresi", "ikametgah",
+            "sehir", "ilce", "ulke", "city", "state", "country", "province",
+            "telefon", "tel", "yas", "cinsiyet",
         }
     )
     for index, label in enumerate(labels):
@@ -444,7 +519,8 @@ def _labelled_findings(text: str) -> list[Finding]:
         boundary = re.search(delimiter, chunk)
         end = start + (boundary.start() if boundary else len(chunk))
         if kind == "ADDRESS":
-            # Adres devam satırları yeni bir "BAŞLIK : ..." klinik/idari alanına rastlayınca durmalı
+            # Adres devam satırları yeni bir "BAŞLIK : ..." klinik/idari alanına veya
+            # hukuki/klinik düz cümle paragrafına rastlayınca durmalı
             # (No:, Kat:, Daire:, Blok:, Apt: gibi adres alt etiketleri hariç).
             addr_lines = text[start:end].splitlines(keepends=True)[:3]
             kept_len = 0
@@ -461,6 +537,29 @@ def _labelled_findings(text: str) -> list[Finding]:
                         )
                         if not is_addr_subkey:
                             break
+                    # Düz cümle / mevzuat / klinik paragraf satırını adresin devamı sanma
+                    folded_line = norm_line.strip().casefold()
+                    line_words = [w.strip(".,:;()'") for w in folded_line.split() if w.strip(".,:;()'")]
+                    has_addr_cue = any(
+                        kw in folded_line
+                        for kw in ("mah", "cad", "sok", "bulv", "blv", "no:", "no ", "kat", "daire", "apt", "sitesi", "posta", "/")
+                    )
+                    looks_like_prose = (
+                        not has_addr_cue
+                        and (
+                            (len(line_words) >= 5 and norm_line.strip().endswith("."))
+                            or any(
+                                w in {
+                                    "kanunu", "hukumleri", "kapsaminda", "uyarinca", "duzenlenmistir",
+                                    "alinmistir", "sozlesme", "isbu", "kvkk", "kurumu", "yoktur",
+                                    "vardir", "onerildi", "izlendi", "saptandi", "edildi",
+                                }
+                                for w in line_words
+                            )
+                        )
+                    )
+                    if looks_like_prose:
+                        break
                 kept_len += len(raw_line)
             end = min(end, start + kept_len)
         found = labelled_value(kind, text, start, end)
@@ -470,7 +569,7 @@ def _labelled_findings(text: str) -> list[Finding]:
 
 
 def distinctive_value(item: Finding) -> bool:
-    if item.kind in {"EMAIL", "PHONE", "TCKN", "SSN", "IBAN"}:
+    if item.kind in {"EMAIL", "PHONE", "TCKN", "SSN", "IBAN", "CREDIT_CARD", "PLATE", "VIN", "CUSTOM"}:
         return len(item.value.strip()) >= 6
     if item.kind == "PERSON":
         return len(item.value.split()) >= 2 or len(item.value.strip()) >= 4
@@ -494,6 +593,71 @@ def valid_tr_iban(value: str) -> bool:
     rearranged = compact[4:] + compact[:4]
     numeric = "".join(str(ord(ch) - 55) if ch.isalpha() else ch for ch in rearranged)
     return int(numeric) % 97 == 1
+
+
+def valid_luhn_card(value: str) -> bool:
+    """Bilinen kart BIN önekleri (Visa/MC/Amex/Troy/Discover) + Luhn kontrol basamağı doğrulaması."""
+    digits = re.sub(r"[\s-]+", "", value)
+    if not digits.isdigit() or not (15 <= len(digits) <= 16):
+        return False
+    if len(set(digits)) == 1:
+        return False
+    # Bilinen ödeme ağı önekleri (rastgele 16 haneli protokol/barkod numaralarını dışlar)
+    valid_prefix = (
+        digits.startswith("4")
+        or digits.startswith("9792")  # Troy
+        or digits.startswith(("34", "37", "6011", "65"))
+        or (51 <= int(digits[:2]) <= 55)
+        or (2221 <= int(digits[:4]) <= 2720)
+    )
+    if not valid_prefix:
+        return False
+    total = 0
+    for idx, ch in enumerate(reversed(digits)):
+        n = int(ch)
+        if idx % 2 == 1:
+            n *= 2
+            if n > 9:
+                n -= 9
+        total += n
+    return total % 10 == 0
+
+
+def valid_vkn(value: str) -> bool:
+    """GİB 10 haneli Türkiye Vergi Kimlik Numarası (VKN) kontrol basamağı doğrulaması."""
+    digits = re.sub(r"\s+", "", value)
+    if len(digits) != 10 or not digits.isdigit():
+        return False
+    total = 0
+    for i in range(9):
+        v1 = (int(digits[i]) + 9 - i) % 10
+        v2 = (v1 * (2 ** (9 - i))) % 9
+        if v1 != 0 and v2 == 0:
+            v2 = 9
+        total += v2
+    expected = (10 - (total % 10)) % 10
+    return int(digits[9]) == expected
+
+
+def find_leftover_matches(output_text: str, findings: list[Finding]) -> list[Finding]:
+    """Çıktıda kalmış olabilecek ayırt edici PII değerlerini yeniden konumlandırır (PDF ve görüntü ortak)."""
+    norm_out = normalize(output_text)
+    leftovers: list[Finding] = []
+    seen_values: set[str] = set()
+    for item in findings:
+        if not distinctive_value(item):
+            continue
+        parts = normalize(item.value).split()
+        if not parts:
+            continue
+        key = " ".join(parts).casefold()
+        if key in seen_values:
+            continue
+        seen_values.add(key)
+        pattern = re.compile(r"(?<!\w)" + r"\s+".join(re.escape(p) for p in parts) + r"(?!\w)", re.IGNORECASE)
+        for m in pattern.finditer(norm_out):
+            leftovers.append(Finding(m.start(), m.end(), item.kind, output_text[m.start() : m.end()], source="verify_heal"))
+    return leftovers
 
 
 def _matches(
@@ -622,7 +786,8 @@ def _heuristic_findings(text: str) -> list[Finding]:
             if any(ch.isdigit() for ch in word) or label_kind(word) is not None:
                 break
             if "\n" in gap:
-                if newline_hops >= 1 or gap.count("\n") > 1:
+                # Önceki satır cümle/alan sonu noktalama (., !, ?, :, ;) ile bitiyorsa satır atlama
+                if newline_hops >= 1 or gap.count("\n") > 1 or word.endswith((".", "!", "?", ":", ";")):
                     break
                 newline_hops += 1
             elif gap.count(" ") > 1:
@@ -635,6 +800,11 @@ def _heuristic_findings(text: str) -> list[Finding]:
             # "SOLUNUM MERKEZİ", "SANTRAL SİNİR SİSTEMİ MERKEZİ" gibi anatomik/klinik ifadeleri koru
             if normalize(match.group()).upper().startswith("MERKEZ") and (norm_upper_tokens & ORG_CLINICAL_PREFIX_BLOCKERS):
                 continue
+            # "ACİL TIP POLİKLİNİĞİ" gibi özel kurum adı içermeyen çıplak branş polikliniklerini koru
+            if normalize(match.group()).upper().startswith("POLIKLINI"):
+                prefix_folded = " ".join(normalize(t).casefold() for t in tokens[:-1])
+                if prefix_folded in {"acil", "acil tip", "dahiliye", "kbb", "goz", "ortopedi", "kardiyoloji", "noroloji", "psikiyatri", "cildiye", "dermatoloji", "uroloji", "genel cerrahi", "cocuk", "kadin dogum"}:
+                    continue
             findings.append(
                 Finding(start, end, "ORGANIZATION", candidate, confidence=0.82, source="heuristic", rule_id="org_suffix")
             )
@@ -782,6 +952,27 @@ def detect(text: str, policy: MaskPolicy | None = None) -> list[Finding]:
         for match in TR_IBAN.finditer(text)
         if valid_tr_iban(match.group())
     ]
+    findings += [
+        Finding(match.start(), match.end(), "CREDIT_CARD", match.group(), confidence=0.96, source="checksum", rule_id="credit_card_luhn")
+        for match in CREDIT_CARD.finditer(text)
+        if valid_luhn_card(match.group())
+    ]
+    findings += [
+        Finding(match.start(), match.end(), "PLATE", match.group(), confidence=0.90, source="regex", rule_id="tr_plate")
+        for match in TR_PLATE.finditer(text)
+        if match.group().split()[1] not in PLATE_UNIT_BLOCKERS
+    ]
+    findings += [
+        Finding(match.start(), match.end(), "VIN", match.group(), confidence=0.90, source="regex", rule_id="vehicle_vin")
+        for match in VEHICLE_VIN.finditer(text)
+    ]
+    # Kuruma özel zorunlu maskeleme listesi (Denylist)
+    for term in active_policy.denylist:
+        pattern = re.compile(r"(?<!\w)" + re.escape(term) + r"(?!\w)", re.IGNORECASE)
+        for match in pattern.finditer(text):
+            findings.append(
+                Finding(match.start(), match.end(), "CUSTOM", match.group(), confidence=0.99, source="regex", rule_id="policy_denylist")
+            )
     if active_policy.ocr_fuzzy:
         findings += _ocr_fuzzy_tckn_findings(text)
         findings += _ocr_fuzzy_iban_findings(text)
@@ -822,6 +1013,18 @@ def detect(text: str, policy: MaskPolicy | None = None) -> list[Finding]:
 
     calibrated = calibrate_findings(text, findings, clinical_spans)
     merged = repeat_findings(text, _policy_merge(calibrated))
+    if active_policy.exclude_kinds:
+        merged = [item for item in merged if item.kind not in active_policy.exclude_kinds]
+    if active_policy.allowlist:
+        allowed_folded = [normalize(term).casefold() for term in active_policy.allowlist if term.strip()]
+        merged = [
+            item
+            for item in merged
+            if not any(
+                allow in normalize(item.value).casefold() or normalize(item.value).casefold() in allow
+                for allow in allowed_folded
+            )
+        ]
     if active_policy.min_confidence > 0:
         merged = [item for item in merged if item.confidence >= active_policy.min_confidence]
     return merged

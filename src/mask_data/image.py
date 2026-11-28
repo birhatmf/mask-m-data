@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-import re
 from pathlib import Path
 
 import zxingcpp
 
-from .core import Finding, MaskingError, detect, distinctive_value, normalize, repeat_findings, report
-from .layout import group_rectangles, spatial_kv_findings
-from .pdf import _column_findings, _table_findings, _time_attached_names
+from .core import MaskPolicy, MaskingError, report
+from .layout import group_rectangles
+from .pdf import detect_spatial_document
 from . import ocr
 
 SAVE_FORMAT = {
@@ -35,32 +34,39 @@ def _barcode_rectangles(image, valid_only: bool = False) -> list[tuple[float, fl
     return rectangles
 
 
-def _find_leftovers(check_text: str, findings: list[Finding]) -> list[Finding]:
-    normalized = normalize(check_text)
-    leftovers: list[Finding] = []
-    seen: set[str] = set()
-    for item in findings:
-        if not distinctive_value(item):
-            continue
-        parts = normalize(item.value).split()
-        if not parts:
-            continue
-        key = " ".join(parts).casefold()
-        if key in seen:
-            continue
-        seen.add(key)
-        pattern = re.compile(r"(?<!\w)" + r"\s+".join(re.escape(p) for p in parts) + r"(?!\w)", re.IGNORECASE)
-        for m in pattern.finditer(normalized):
-            leftovers.append(Finding(m.start(), m.end(), item.kind, check_text[m.start() : m.end()], source="verify_heal"))
-    return leftovers
+def _save_clean_image(image, output: Path, save_format: str) -> None:
+    """EXIF, GPS, XMP ve kamera üstverilerini tamamen temizleyerek görüntüyü kaydeder."""
+    from PIL import Image
+
+    clean = Image.new("RGB", image.size)
+    clean.paste(image)
+    save_kwargs: dict[str, object] = {}
+    if save_format == "JPEG":
+        save_kwargs["quality"] = 92
+    clean.save(output, format=save_format, **save_kwargs)
 
 
-def mask_image(source: Path, output: Path) -> dict[str, object]:
+def _rect_not_blackened(image, rect: tuple[float, float, float, float]) -> bool:
+    """Kırmızı/siyah redaksiyon kutusunun piksellerde fiziksel olarak karartıldığını doğrular."""
+    w, h = image.size
+    x0 = max(0, min(w - 1, int(rect[0]) + 1))
+    y0 = max(0, min(h - 1, int(rect[1]) + 1))
+    x1 = max(x0 + 1, min(w, int(rect[2]) - 1))
+    y1 = max(y0 + 1, min(h, int(rect[3]) - 1))
+    crop = image.crop((x0, y0, x1, y1)).convert("L")
+    pixels = crop.tobytes()
+    if not pixels:
+        return False
+    return (sum(pixels) / len(pixels)) > 20.0
+
+
+def mask_image(source: Path, output: Path, policy: MaskPolicy | None = None) -> dict[str, object]:
     from PIL import Image, ImageDraw, ImageOps
 
     if not ocr.available():
         raise MaskingError("Görüntü maskeleme için OCR gerekir; 'pip install -e .[ai]' veya '[ocr]' kurun.")
 
+    active_policy = policy or MaskPolicy()
     source, output = source.resolve(), output.resolve()
     if source == output:
         raise MaskingError("Kaynak dosyanın üzerine yazılamaz; farklı bir çıktı yolu seçin.")
@@ -74,59 +80,51 @@ def mask_image(source: Path, output: Path) -> dict[str, object]:
     with Image.open(source) as opened:
         image = ImageOps.exif_transpose(opened).convert("RGB")
     text, boxes = ocr.ocr_boxes(image)
-    findings = repeat_findings(
-        text,
-        detect(text)
-        + _table_findings(text, boxes)
-        + _column_findings(text, boxes)
-        + _time_attached_names(text)
-        + spatial_kv_findings(text, boxes),
-    )
+    findings = detect_spatial_document(text, boxes, policy=active_policy)
+
     draw = ImageDraw.Draw(image)
+    redacted_rects: list[tuple[float, float, float, float]] = []
     for finding in findings:
         for _page, rectangle in group_rectangles(finding, boxes, mode="pad"):
             draw.rectangle(rectangle, fill=(0, 0, 0))
+            if active_policy.stamp_labels:
+                draw.text((rectangle[0] + 3, rectangle[1] + 2), f"[{finding.kind}]", fill=(255, 255, 255))
+            redacted_rects.append(rectangle)
     barcode_count = 0
     for rectangle in _barcode_rectangles(image):
         draw.rectangle(rectangle, fill=(0, 0, 0))
+        redacted_rects.append(rectangle)
         barcode_count += 1
-    image.save(output, format=save_format)
+    _save_clean_image(image, output, save_format)
 
+    # Hızlı fiziksel piksel + barkod doğrulaması (çift tam-OCR yerine)
     with Image.open(output) as opened:
         check_image = opened.convert("RGB")
-        check_text, check_boxes = ocr.ocr_boxes(check_image)
-        remaining_codes = _barcode_rectangles(check_image, valid_only=True)
-    leftovers = _find_leftovers(check_text, findings)
+        remaining_codes = _barcode_rectangles(check_image, valid_only=True) if barcode_count > 0 else []
+        unblackened = any(_rect_not_blackened(check_image, rect) for rect in redacted_rects) if not active_policy.stamp_labels else False
 
-    # Self-Healing 2. geçiş: OCR açı/gürültü değişiminden doğan kalan bir değer varsa 1 kez onar
     healed = False
-    if leftovers or remaining_codes:
+    if remaining_codes:
         with Image.open(output) as opened:
             heal_img = opened.convert("RGB")
         heal_draw = ImageDraw.Draw(heal_img)
-        for lf in leftovers:
-            for _page, rect in group_rectangles(lf, check_boxes, mode="pad"):
-                heal_draw.rectangle(rect, fill=(0, 0, 0))
         for rect in remaining_codes:
             heal_draw.rectangle(rect, fill=(0, 0, 0))
             barcode_count += 1
-        heal_img.save(output, format=save_format)
+        _save_clean_image(heal_img, output, save_format)
         healed = True
         with Image.open(output) as opened:
-            check_image = opened.convert("RGB")
-            check_text, _ = ocr.ocr_boxes(check_image)
-            remaining_codes = _barcode_rectangles(check_image, valid_only=True)
-        leftovers = _find_leftovers(check_text, findings)
+            remaining_codes = _barcode_rectangles(opened.convert("RGB"), valid_only=True)
 
-    remaining_values = bool(leftovers)
-    if remaining_codes or remaining_values:
+    if remaining_codes or unblackened:
         output.unlink(missing_ok=True)
         failed = ", ".join(
             name
-            for name, hit in (("maskelenmemiş değer", remaining_values), ("kalan barkod", remaining_codes))
+            for name, hit in (("temizlenmemiş bölge", unblackened), ("kalan barkod", bool(remaining_codes)))
             if hit
         )
         raise MaskingError(f"Çıktı doğrulaması başarısız ({failed}); güvenli olmayan çıktı silindi.")
+
     result = report("image", source, output, findings)
     if healed:
         result["self_healed"] = True

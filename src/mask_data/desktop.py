@@ -2,13 +2,22 @@ from __future__ import annotations
 
 import argparse
 import logging
+import os
 import queue
 import subprocess
 import sys
 import threading
-import tkinter as tk
 from pathlib import Path
-from tkinter import filedialog, font as tkfont, ttk
+from typing import TYPE_CHECKING
+
+try:
+    import tkinter as tk
+    from tkinter import filedialog, font as tkfont, ttk
+except ImportError:  # pragma: no cover - headless Linux/CI (--context-filter yine de çalışır)
+    tk = None  # type: ignore[assignment]
+    filedialog = None  # type: ignore[assignment]
+    tkfont = None  # type: ignore[assignment]
+    ttk = None  # type: ignore[assignment]
 
 from .batch import BatchResult, mask_many, mask_next_to_sources
 from .formats import SUPPORTED_SUFFIXES
@@ -16,18 +25,18 @@ from .logging_setup import configure_logging, describe, log_path
 
 logger = logging.getLogger(__name__)
 
-INK = "#0C2428"
-INK_2 = "#123138"
-PAPER = "#EDF3F2"
+INK = "#3C4044"
+INK_2 = "#2D3034"
+PAPER = "#F3F2F0"
 CARD = "#FFFFFF"
-TEXT = "#123036"
-MUTED = "#5C7276"
-LINE = "#CBD9D7"
-PRIMARY = "#0B6B7C"
-PRIMARY_DARK = "#075261"
-ACCENT = "#127A5E"
-REDACT = "#0C1517"
-DISABLED = "#9CB4B6"
+TEXT = "#272A2D"
+MUTED = "#5A5F65"
+LINE = "#DDDCDB"
+PRIMARY = "#FD7B41"
+PRIMARY_DARK = "#E8652B"
+ACCENT = "#EDBF9B"
+REDACT = "#111315"
+DISABLED = "#B8B6B4"
 
 STEPS = ("Belge alındı", "Metin / OCR", "Maskeleme", "Doğrulama", "Çıktı yazıldı")
 WORK_STEPS = (1, 2, 3)
@@ -58,7 +67,10 @@ def valid_input_files(paths: list[Path]) -> list[Path]:
     ]
 
 
-class MaskDataDesktop(ttk.Frame):
+_BASE_FRAME = ttk.Frame if ttk is not None else object
+
+
+class MaskDataDesktop(_BASE_FRAME):  # type: ignore[misc]
     def __init__(
         self,
         root: tk.Tk,
@@ -352,7 +364,8 @@ class MaskDataDesktop(ttk.Frame):
             self.events.put(("progress", index, total, result))
 
         try:
-            results = mask_many(tuple(self.files), Path(self.output_directory.get()), progress)
+            workers = max(1, min(4, (os.cpu_count() or 2) // 2))
+            results = mask_many(tuple(self.files), Path(self.output_directory.get()), progress, workers=workers)
         except Exception as error:  # noqa: BLE001
             logger.exception("toplu maskeleme başarısız")
             self.events.put(("fatal", describe(error)))

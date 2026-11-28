@@ -1,16 +1,19 @@
 from __future__ import annotations
 
 import base64
+import inspect
 import json
 import logging
+import os
 import tempfile
-from zipfile import BadZipFile
+import zipfile
+from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated
+from zipfile import BadZipFile
 
 import uvicorn
-from dataclasses import asdict
-from fastapi import FastAPI, File, HTTPException, Request, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from openpyxl.utils.exceptions import InvalidFileException
@@ -18,15 +21,19 @@ from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
+from . import ner, ocr
+from .batch import mask_many
 from .core import MaskingError
 from .editor import STORE, apply_session, inspect_file
 from .formats import ACCEPT, CATEGORIES, FORMATS
 from .logging_setup import configure_logging, describe
+from .policy import get_policy, list_presets
 
 logger = logging.getLogger(__name__)
 
 STATIC = Path(__file__).with_name("static")
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
+MAX_BATCH_FILES = 50
 
 app = FastAPI(title="Mask Data", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -58,6 +65,22 @@ def index() -> FileResponse:
     return FileResponse(STATIC / "index.html", media_type="text/html")
 
 
+@app.get("/health")
+def health() -> dict:
+    return {
+        "status": "ok",
+        "ner_available": ner.available(),
+        "ocr_available": ocr.available(),
+        "ocr_engine": ocr._preferred_engine(),
+        "offline": True,
+    }
+
+
+@app.get("/api/presets")
+def api_presets() -> dict:
+    return {"presets": list_presets()}
+
+
 @app.get("/formats")
 def formats() -> dict:
     return {
@@ -79,12 +102,40 @@ def _validate_signature(path: Path, extension: str) -> None:
         raise HTTPException(415, f"Seçilen dosya geçerli bir {extension[1:].upper()} dosyası değil.")
 
 
+def _parse_terms(raw: str) -> tuple[str, ...]:
+    if not raw:
+        return ()
+    parts = [line.strip() for chunk in raw.splitlines() for line in chunk.split(",")]
+    return tuple(p for p in parts if p)
+
+
+def _invoke_masker(masker, source: Path, output: Path, policy):
+    if "policy" in inspect.signature(masker).parameters:
+        return masker(source, output, policy=policy)
+    return masker(source, output)
+
+
 @app.post("/mask", response_class=FileResponse)
-async def mask(file: Annotated[UploadFile, File(description="PDF or XLSX hospital report")]):
+async def mask(
+    file: Annotated[UploadFile, File(description="Document to redact")],
+    preset: Annotated[str, Form()] = "medical",
+    stamp_labels: Annotated[bool, Form()] = False,
+    password: Annotated[str, Form()] = "",
+    allowlist: Annotated[str, Form()] = "",
+    denylist: Annotated[str, Form()] = "",
+):
     extension = Path(file.filename or "").suffix.lower()
     fmt = FORMATS.get(extension)
     if fmt is None:
         raise HTTPException(415, "Desteklenmeyen dosya biçimi.")
+
+    policy = get_policy(
+        preset,
+        allowlist=_parse_terms(allowlist),
+        denylist=_parse_terms(denylist),
+        stamp_labels=stamp_labels,
+        pdf_password=password,
+    )
 
     temporary = tempfile.TemporaryDirectory(prefix="mask-data-")
     source = Path(temporary.name) / f"source{extension}"
@@ -100,7 +151,7 @@ async def mask(file: Annotated[UploadFile, File(description="PDF or XLSX hospita
         if size == 0:
             raise HTTPException(400, "Boş olmayan bir belge seçin.")
         _validate_signature(source, extension)
-        result = await run_in_threadpool(fmt.masker, source, output)
+        result = await run_in_threadpool(_invoke_masker, fmt.masker, source, output, policy)
     except HTTPException:
         temporary.cleanup()
         raise
@@ -133,24 +184,158 @@ async def mask(file: Annotated[UploadFile, File(description="PDF or XLSX hospita
     )
 
 
+@app.post("/api/mask-batch", response_class=FileResponse)
+async def api_mask_batch(
+    files: Annotated[list[UploadFile], File(description="Multiple PDF/Office/image/text documents")],
+    preset: Annotated[str, Form()] = "medical",
+    stamp_labels: Annotated[bool, Form()] = False,
+    password: Annotated[str, Form()] = "",
+    allowlist: Annotated[str, Form()] = "",
+    denylist: Annotated[str, Form()] = "",
+):
+    if not files:
+        raise HTTPException(400, "En az bir belge seçin.")
+    if len(files) > MAX_BATCH_FILES:
+        raise HTTPException(413, f"Tek seferde en fazla {MAX_BATCH_FILES} belge yüklenebilir.")
+
+    policy = get_policy(
+        preset,
+        allowlist=_parse_terms(allowlist),
+        denylist=_parse_terms(denylist),
+        stamp_labels=stamp_labels,
+        pdf_password=password,
+    )
+
+    temporary = tempfile.TemporaryDirectory(prefix="mask-data-batch-")
+    in_dir = Path(temporary.name) / "in"
+    out_dir = Path(temporary.name) / "out"
+    in_dir.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
+
+    saved_sources: list[Path] = []
+    skipped_errors: list[dict[str, object]] = []
+    try:
+        for idx, upload in enumerate(files, start=1):
+            extension = Path(upload.filename or "").suffix.lower()
+            if extension not in FORMATS:
+                skipped_errors.append({"index": idx, "status": "error", "error": f"Desteklenmeyen biçim: {extension or '(yok)'}"})
+                await upload.close()
+                continue
+            target = in_dir / f"doc_{idx:03d}{extension}"
+            size = 0
+            try:
+                with target.open("wb") as dst:
+                    while chunk := await upload.read(1024 * 1024):
+                        size += len(chunk)
+                        if size > MAX_UPLOAD_BYTES:
+                            raise HTTPException(413, f"{idx}. dosya 50 MB sınırını aşıyor.")
+                        dst.write(chunk)
+                if size == 0:
+                    skipped_errors.append({"index": idx, "status": "error", "error": "Boş dosya."})
+                    target.unlink(missing_ok=True)
+                    continue
+                _validate_signature(target, extension)
+                saved_sources.append(target)
+            finally:
+                await upload.close()
+
+        if not saved_sources:
+            raise HTTPException(422, "İşlenebilir geçerli belge bulunamadı.")
+
+        workers = max(1, min(4, len(saved_sources), (os.cpu_count() or 2) // 2))
+        results = await run_in_threadpool(mask_many, saved_sources, out_dir, None, workers, policy)
+
+        total_redacted = 0
+        succeeded = 0
+        manifest_items: list[dict[str, object]] = list(skipped_errors)
+        zip_path = Path(temporary.name) / "maskelenmis-belgeler.zip"
+        with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for idx, res in enumerate(results, start=1):
+                if res.ok and res.output and res.output.is_file():
+                    succeeded += 1
+                    total_redacted += res.redacted
+                    zf.write(res.output, arcname=res.output.name)
+                    manifest_items.append(
+                        {
+                            "index": idx,
+                            "output_name": res.output.name,
+                            "status": "ok",
+                            "redacted": res.redacted,
+                            "counts": res.counts,
+                        }
+                    )
+                else:
+                    manifest_items.append(
+                        {
+                            "index": idx,
+                            "status": "error",
+                            "error": res.error or "İşlenemedi.",
+                        }
+                    )
+            manifest = {
+                "preset": policy.preset,
+                "total_files": len(files),
+                "succeeded": succeeded,
+                "failed": len(files) - succeeded,
+                "total_redacted": total_redacted,
+                "items": manifest_items,
+            }
+            zf.writestr("rapor.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+    except HTTPException:
+        temporary.cleanup()
+        raise
+    except Exception as error:  # noqa: BLE001
+        temporary.cleanup()
+        logger.exception("toplu maskeleme hatası")
+        raise HTTPException(500, describe(error)) from error
+
+    summary_b64 = base64.urlsafe_b64encode(
+        json.dumps(
+            {"succeeded": succeeded, "failed": len(files) - succeeded, "redacted": total_redacted},
+            separators=(",", ":"),
+        ).encode()
+    ).decode()
+    return FileResponse(
+        zip_path,
+        media_type="application/zip",
+        filename="maskelenmis-belgeler.zip",
+        headers={
+            "X-Mask-Redacted": str(total_redacted),
+            "X-Mask-Batch-Summary": summary_b64,
+            "X-Mask-Filename": "maskelenmis-belgeler.zip",
+        },
+        background=BackgroundTask(temporary.cleanup),
+    )
+
+
 class ManualBox(BaseModel):
     page: int = 0
     rect: list[float] = Field(min_length=4, max_length=4)
     kind: str = "MANUAL"
+    label: str = ""
 
 
 class ApplyRequest(BaseModel):
     session_id: str
     approved_ids: list[str] = Field(default_factory=list)
     manual_boxes: list[ManualBox] = Field(default_factory=list)
+    stamp_labels: bool = False
 
 
 @app.post("/api/inspect")
-async def api_inspect(file: Annotated[UploadFile, File(description="Document to inspect")]):
+async def api_inspect(
+    file: Annotated[UploadFile, File(description="Document to inspect")],
+    mode: Annotated[str, Form()] = "auto",
+    preset: Annotated[str, Form()] = "medical",
+    password: Annotated[str, Form()] = "",
+):
     extension = Path(file.filename or "").suffix.lower()
     fmt = FORMATS.get(extension)
     if fmt is None:
         raise HTTPException(415, "Desteklenmeyen dosya biçimi.")
+
+    auto_detect = mode.strip().lower() != "manual"
+    policy = get_policy(preset, pdf_password=password)
 
     temporary = tempfile.TemporaryDirectory(prefix="mask-data-edit-")
     source = Path(temporary.name) / f"source{extension}"
@@ -165,7 +350,14 @@ async def api_inspect(file: Annotated[UploadFile, File(description="Document to 
         if size == 0:
             raise HTTPException(400, "Boş olmayan bir belge seçin.")
         _validate_signature(source, extension)
-        session = await run_in_threadpool(inspect_file, source, extension, temporary)
+        session = await run_in_threadpool(
+            inspect_file,
+            source,
+            extension,
+            temporary,
+            policy=policy,
+            auto_detect=auto_detect,
+        )
     except HTTPException:
         temporary.cleanup()
         raise
@@ -184,6 +376,7 @@ async def api_inspect(file: Annotated[UploadFile, File(description="Document to 
         "session_id": session.session_id,
         "category": session.category,
         "extension": session.extension,
+        "mode": session.mode,
         "pages": session.pages,
         "findings": [asdict(item) for item in session.findings],
     }
@@ -212,6 +405,7 @@ async def api_apply(payload: ApplyRequest):
             session,
             set(payload.approved_ids),
             [box.model_dump() for box in payload.manual_boxes],
+            stamp_labels=payload.stamp_labels,
         )
     except (MaskingError, OSError, ValueError, KeyError) as error:
         session.cleanup()

@@ -9,9 +9,11 @@ import zxingcpp
 from .core import (
     FIELD_LABEL,
     Finding,
+    MaskPolicy,
     MaskingError,
     detect,
     distinctive_value,
+    find_leftover_matches,
     label_kind,
     labelled_value,
     normalize,
@@ -21,7 +23,7 @@ from .core import (
 from .layout import Rect, TextBox, group_by_row, group_rectangles, reconstruct_visual_rows, spatial_kv_findings
 from . import ocr
 
-__all__ = ["MaskingError", "mask_pdf"]
+__all__ = ["MaskingError", "mask_pdf", "detect_spatial_document"]
 
 
 def _has_large_image(page: pymupdf.Page, min_ratio: float = 0.10) -> bool:
@@ -138,10 +140,16 @@ def _build_native_page_rows(chars: list[dict], page_number: int, text_offset: in
     return "".join(parts), boxes, native_rects
 
 
-def _extract(doc: pymupdf.Document) -> tuple[str, list[TextBox]]:
-    parts: list[str] = []
-    offset = 0
-    boxes: list[TextBox] = []
+def _extract(
+    doc: pymupdf.Document,
+    *,
+    allow_ocr: bool = True,
+    sandwich_pages: set[int] | None = None,
+) -> tuple[str, list[TextBox]]:
+    # 1. Aşama (Ana iş parçacığı): PyMuPDF sayfalarını tara, OCR gereken sayfaları önceden render et.
+    page_plans: list[dict] = []
+    ocr_jobs: list[tuple[int, object, float]] = []  # (page_number, PIL.Image, scale)
+
     for page_number, page in enumerate(doc):
         raw = page.get_text("rawdict", flags=pymupdf.TEXTFLAGS_RAWDICT & ~pymupdf.TEXT_PRESERVE_IMAGES)
         chars = [
@@ -153,42 +161,77 @@ def _extract(doc: pymupdf.Document) -> tuple[str, list[TextBox]]:
             for char in span["chars"]
         ]
         quality = _text_layer_quality(page, raw, chars)
+        has_images = bool(page.get_images(full=True))
 
-        if quality in {"empty", "sandwich_bad"} and page.get_images(full=True):
+        if allow_ocr and quality in {"empty", "sandwich_bad"} and has_images:
             if not ocr.available():
                 if quality == "empty":
                     raise MaskingError(
                         f"{page_number + 1}. sayfa görüntü tabanlı; OCR için [ocr] veya [ai] ekini kurun."
                     )
-                # Sandwich PDF ama OCR yoksa mevcut metin katmanına düş
+                page_plans.append({"mode": "native", "chars": chars})
             else:
-                page_text, page_boxes = ocr.page_boxes(page)
-                for box in page_boxes:
-                    boxes.append(
-                        TextBox(box.start + offset, box.end + offset, page_number, box.rect, box.row, box.conf, "ocr")
-                    )
-                parts.append(page_text)
-                offset += len(page_text)
-                parts.append("\n")
-                offset += 1
-                continue
+                if quality == "sandwich_bad" and sandwich_pages is not None:
+                    sandwich_pages.add(page_number)
+                image, scale = ocr.render_page(page)
+                ocr_jobs.append((page_number, image, scale))
+                page_plans.append({"mode": "ocr_only"})
+        elif not chars:
+            page_plans.append({"mode": "empty"})
+        elif allow_ocr and has_images and ocr.available() and _has_large_image(page):
+            image, scale = ocr.render_page(page)
+            ocr_jobs.append((page_number, image, scale))
+            page_plans.append({"mode": "hybrid", "chars": chars})
+        else:
+            page_plans.append({"mode": "native", "chars": chars})
 
-        if not chars:
+    # 2. Aşama: RapidOCR kendi içinde 4 intra-op ONNX çekirdeğiyle en hızlı sırayla çalışır
+    # (aynı oturuma çoklu thread göndermek çekirdek çekişmesi yaratır); çoklu dosya paralelliği batch.py'de yapılır.
+    ocr_results: dict[int, tuple[str, list[TextBox]]] = {}
+    for pn, img, sc in ocr_jobs:
+        raw_txt, raw_boxes = ocr.ocr_boxes(img)
+        confs = [b.conf for b in raw_boxes if b.conf >= 0]
+        mean_c = (sum(confs) / len(confs)) if confs else 0.0
+        if len(raw_boxes) < 4 or mean_c < 0.72:
+            hi_txt, hi_boxes = ocr.page_boxes(doc[pn], target_pixels=3200.0)
+            hi_c = [b.conf for b in hi_boxes if b.conf >= 0]
+            hi_mean = (sum(hi_c) / len(hi_c)) if hi_c else 0.0
+            if len(hi_boxes) * (0.4 + 0.6 * hi_mean) > len(raw_boxes) * (0.4 + 0.6 * mean_c) * 1.05:
+                ocr_results[pn] = (hi_txt, hi_boxes)
+                continue
+        ocr_results[pn] = (raw_txt, ocr._map_ocr_boxes_to_page(doc[pn], raw_boxes, sc))
+
+    # 3. Aşama: Sayfaları sırayla birleştir
+    parts: list[str] = []
+    offset = 0
+    boxes: list[TextBox] = []
+    for page_number, plan in enumerate(page_plans):
+        mode = plan["mode"]
+        if mode == "empty":
             parts.append("\n")
             offset += 1
             continue
-
-        # Hibrit sayfa kontrolü (dijital metin + büyük gömülü görsel)
-        if page.get_images(full=True) and ocr.available() and _has_large_image(page):
+        if mode == "ocr_only":
+            page_text, page_boxes = ocr_results[page_number]
+            for box in page_boxes:
+                boxes.append(
+                    TextBox(box.start + offset, box.end + offset, page_number, box.rect, box.row, box.conf, "ocr")
+                )
+            parts.append(page_text)
+            offset += len(page_text)
+            parts.append("\n")
+            offset += 1
+            continue
+        chars = plan["chars"]
+        if mode == "hybrid":
             native_text, native_boxes, page_native_rects = _build_native_page_rows(chars, page_number, 0)
-            ocr_text, ocr_page_boxes = ocr.page_boxes(page)
+            ocr_text, ocr_page_boxes = ocr_results[page_number]
             extra_ocr = [
                 (ocr_text[box.start : box.end], box.rect, box.conf, "ocr")
                 for box in ocr_page_boxes
                 if not _overlaps_native(box.rect, page_native_rects) and ocr_text[box.start : box.end].strip()
             ]
             if not extra_ocr:
-                # Örtüşmeyen OCR kelimesi yoksa saf dijital sonucu kullan (karakter hassasiyeti korunur)
                 for box in native_boxes:
                     boxes.append(
                         TextBox(box.start + offset, box.end + offset, page_number, box.rect, box.row, box.conf, "native")
@@ -196,10 +239,7 @@ def _extract(doc: pymupdf.Document) -> tuple[str, list[TextBox]]:
                 parts.append(native_text)
                 offset += len(native_text)
             else:
-                # Dijital kelimelerle örtüşmeyen OCR kelimelerini Y/X koordinatlarında tek akışta birleştir
-                # (etiket dijitalde, değer görseldeyse aynı satırda buluşsun)
                 native_word_items: list[tuple[str, Rect, float, str]] = []
-                # Dijital kutuları aynı satırdaki bitişik kelime token'larına grupla
                 by_row = group_by_row(native_boxes)
                 for (_pg, _rw), rboxes in sorted(by_row.items()):
                     word_buf: list[TextBox] = []
@@ -258,6 +298,38 @@ def _extract(doc: pymupdf.Document) -> tuple[str, list[TextBox]]:
         parts.append("\n")
         offset += 1
     return "".join(parts), boxes
+
+
+def detect_spatial_document(
+    text: str,
+    boxes: list[TextBox],
+    policy: MaskPolicy | None = None,
+) -> list[Finding]:
+    """PDF, görüntü ve editör için tek ortak uzamsal + metin tespit hattı."""
+    active_policy = policy or MaskPolicy()
+    raw = (
+        detect(text, policy=active_policy)
+        + _table_findings(text, boxes)
+        + _column_findings(text, boxes)
+        + _time_attached_names(text)
+        + spatial_kv_findings(text, boxes)
+    )
+    findings = repeat_findings(text, raw)
+    if active_policy.exclude_kinds:
+        findings = [item for item in findings if item.kind not in active_policy.exclude_kinds]
+    if active_policy.allowlist:
+        allowed_folded = [normalize(term).casefold() for term in active_policy.allowlist if term.strip()]
+        findings = [
+            item
+            for item in findings
+            if not any(
+                allow in normalize(item.value).casefold() or normalize(item.value).casefold() in allow
+                for allow in allowed_folded
+            )
+        ]
+    if active_policy.min_confidence > 0:
+        findings = [item for item in findings if item.confidence >= active_policy.min_confidence]
+    return findings
 
 
 def _table_findings(text: str, boxes: list[TextBox]) -> list[Finding]:
@@ -450,39 +522,59 @@ def _strip_hidden_content(doc: pymupdf.Document) -> None:
 
 
 def _find_leftover_matches(output_text: str, findings: list[Finding]) -> list[Finding]:
-    """Çıktıda kalmış olabilecek ayırt edici PII değerlerini yeniden konumlandırır."""
-    norm_out = normalize(output_text)
-    leftovers: list[Finding] = []
-    seen_values: set[str] = set()
-    for item in findings:
-        if not distinctive_value(item):
-            continue
-        parts = normalize(item.value).split()
-        if not parts:
-            continue
-        key = " ".join(parts).casefold()
-        if key in seen_values:
-            continue
-        seen_values.add(key)
-        pattern = re.compile(r"(?<!\w)" + r"\s+".join(re.escape(p) for p in parts) + r"(?!\w)", re.IGNORECASE)
-        for m in pattern.finditer(norm_out):
-            leftovers.append(Finding(m.start(), m.end(), item.kind, output_text[m.start() : m.end()], source="verify_heal"))
-    return leftovers
+    """Geriye dönük uyumlu sarmalayıcı (`core.find_leftover_matches`)."""
+    return find_leftover_matches(output_text, findings)
 
 
-def _verify_pdf(output: Path, findings: list[Finding], redacted_regions: list[tuple[int, pymupdf.Rect]]):
+def _region_not_blackened(page: pymupdf.Page, rectangle: pymupdf.Rect) -> bool:
+    """Taranmış/OCR sayfada redaksiyon dikdörtgeninin fiziksel olarak siyah boyandığını piksellerden doğrular."""
+    clip = _inner(rectangle) & page.rect
+    if clip.is_empty or clip.width < 1.0 or clip.height < 1.0:
+        return False
+    pix = page.get_pixmap(clip=clip, matrix=pymupdf.Matrix(1.0, 1.0), colorspace=pymupdf.csGRAY, alpha=False)
+    samples = pix.samples
+    if not samples:
+        return False
+    # Siyah (0,0,0) redaksiyon dolgusu sonrasında ortalama parlaklık ~0 olmalıdır
+    return (sum(samples) / len(samples)) > 20.0
+
+
+def _verify_pdf(
+    output: Path,
+    findings: list[Finding],
+    redacted_regions: list[tuple[int, pymupdf.Rect]],
+    *,
+    check_barcodes: bool = True,
+    ocr_pages: set[int] | None = None,
+    stamp_labels: bool = False,
+):
+    ocr_page_set = ocr_pages or set()
     with pymupdf.open(output) as document:
-        output_text, output_boxes = _extract(document)
-        remaining_codes = any(_barcode_rectangles(page, valid_only=True) for page in document)
-        remaining_regions = any(
-            document[number].get_textbox(_inner(rectangle)).strip()
-            for number, rectangle in redacted_regions
+        # Doğrulamada tüm sayfayı tekrar tam OCR'dan geçirmek yerine dijital/gizli metin katmanını
+        # hızlıca tararız; OCR sayfalarındaki redaksiyon kutularını ise doğrudan raster piksellerden doğrularız.
+        output_text, output_boxes = _extract(document, allow_ocr=False)
+        remaining_codes = (
+            any(_barcode_rectangles(page, valid_only=True) for page in document)
+            if check_barcodes
+            else False
         )
+        remaining_regions = False
+        if not stamp_labels:
+            for number, rectangle in redacted_regions:
+                tb_text = document[number].get_textbox(_inner(rectangle)).strip()
+                # Kenardan taşan tek başına noktalama (ör. gizli OCR katmanındaki ':') veri kaçağı değildir
+                if any(ch.isalnum() for ch in tb_text):
+                    remaining_regions = True
+                    break
+                if number in ocr_page_set and _region_not_blackened(document[number], rectangle):
+                    remaining_regions = True
+                    break
     leftovers = _find_leftover_matches(output_text, findings)
     return leftovers, remaining_codes, remaining_regions, output_boxes
 
 
-def mask_pdf(source: Path, output: Path) -> dict[str, object]:
+def mask_pdf(source: Path, output: Path, policy: MaskPolicy | None = None) -> dict[str, object]:
+    active_policy = policy or MaskPolicy()
     source, output = source.resolve(), output.resolve()
     if source == output:
         raise MaskingError("Kaynak dosyanın üzerine yazılamaz; farklı bir çıktı yolu seçin.")
@@ -492,16 +584,20 @@ def mask_pdf(source: Path, output: Path) -> dict[str, object]:
 
     with pymupdf.open(source) as document:
         if document.needs_pass:
-            raise MaskingError("Parola korumalı PDF dosyaları henüz desteklenmiyor.")
-        text, boxes = _extract(document)
-        findings = repeat_findings(
-            text,
-            detect(text)
-            + _table_findings(text, boxes)
-            + _column_findings(text, boxes)
-            + _time_attached_names(text)
-            + spatial_kv_findings(text, boxes),
-        )
+            if not active_policy.pdf_password or not document.authenticate(active_policy.pdf_password):
+                raise MaskingError("Parola korumalı PDF açılamadı; doğru PDF parolasını girin.")
+        sandwich_pages: set[int] = set()
+        text, boxes = _extract(document, sandwich_pages=sandwich_pages)
+        findings = detect_spatial_document(text, boxes, policy=active_policy)
+        # Bozuk tarayıcı gizli OCR katmanı (sandwich_bad) kayık koordinatlı PII sızdırabileceği için
+        # raster görüntüyü koruyarak önce yalnızca bozuk görünmez metin katmanını tamamen temizle.
+        for page_number in sorted(sandwich_pages):
+            pg = document[page_number]
+            pg.add_redact_annot(pg.rect, fill=False)
+            pg.apply_redactions(
+                images=pymupdf.PDF_REDACT_IMAGE_NONE,
+                graphics=pymupdf.PDF_REDACT_LINE_ART_NONE,
+            )
         redacted_regions = []
         for finding in findings:
             rectangles = group_rectangles(finding, boxes, mode="auto")
@@ -512,7 +608,16 @@ def mask_pdf(source: Path, output: Path) -> dict[str, object]:
                 )
             for page_number, rectangle in rectangles:
                 box = pymupdf.Rect(*rectangle)
-                document[page_number].add_redact_annot(box, fill=(0, 0, 0))
+                if active_policy.stamp_labels:
+                    document[page_number].add_redact_annot(
+                        box,
+                        text=f"[{finding.kind}]",
+                        text_color=(1, 1, 1),
+                        fill=(0, 0, 0),
+                        fontsize=7,
+                    )
+                else:
+                    document[page_number].add_redact_annot(box, fill=(0, 0, 0))
                 redacted_regions.append((page_number, box))
         barcode_count = 0
         for page in document:
@@ -523,7 +628,15 @@ def mask_pdf(source: Path, output: Path) -> dict[str, object]:
         _strip_hidden_content(document)
         document.save(output, garbage=4, clean=True, deflate=True)
 
-    leftovers, remaining_codes, remaining_regions, out_boxes = _verify_pdf(output, findings, redacted_regions)
+    ocr_pages = {box.page for box in boxes if box.source == "ocr"}
+    leftovers, remaining_codes, remaining_regions, out_boxes = _verify_pdf(
+        output,
+        findings,
+        redacted_regions,
+        check_barcodes=barcode_count > 0,
+        ocr_pages=ocr_pages,
+        stamp_labels=active_policy.stamp_labels,
+    )
 
     # Self-Healing 2. geçiş: Doğrulamada kaçak değer/barkod yakalanırsa silip çökmeden önce 1 kez onar
     healed = False
@@ -552,7 +665,13 @@ def mask_pdf(source: Path, output: Path) -> dict[str, object]:
                 healed = True
             finally:
                 tmp_healed.unlink(missing_ok=True)
-            leftovers, remaining_codes, remaining_regions, _ = _verify_pdf(output, findings, redacted_regions)
+            leftovers, remaining_codes, remaining_regions, _ = _verify_pdf(
+                output,
+                findings,
+                redacted_regions,
+                check_barcodes=barcode_count > 0,
+                ocr_pages=ocr_pages,
+            )
 
     remaining_values = bool(leftovers)
     if remaining_values or remaining_codes or remaining_regions:

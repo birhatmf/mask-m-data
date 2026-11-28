@@ -7,7 +7,9 @@ from pathlib import Path
 import xlrd
 import xlwt
 
-from .core import Finding, MaskingError, detect, label_kind, mask_text, repeat_findings, report
+from .core import Finding, MaskPolicy, MaskingError, detect, label_kind, mask_text, repeat_findings, report
+
+_NO_NER_POLICY = MaskPolicy(use_ner=False)
 
 
 def _as_text(cell: xlrd.sheet.Cell, book: xlrd.book.Book) -> str:
@@ -39,7 +41,8 @@ def _neighbour_label_kind(rows: list[list], masked: list[list[bool]], row: int, 
     return None
 
 
-def mask_xls(source: Path, output: Path) -> dict[str, object]:
+def mask_xls(source: Path, output: Path, policy: MaskPolicy | None = None) -> dict[str, object]:
+    active_policy = policy or MaskPolicy()
     source, output = source.resolve(), output.resolve()
     if source == output:
         raise MaskingError("Kaynak dosyanın üzerine yazılamaz; farklı bir çıktı yolu seçin.")
@@ -77,23 +80,23 @@ def mask_xls(source: Path, output: Path) -> dict[str, object]:
                     if label_kind(text_value) is not None:
                         out.write(row, column, text_value)
                         continue
-                    detected = detect(text_value)
+                    detected = detect(text_value, policy=active_policy)
                     neighbour_kind = _neighbour_label_kind(rows, masked, row, column) if not detected else None
-                    if not detected and neighbour_kind is not None:
+                    if not detected and neighbour_kind is not None and neighbour_kind not in active_policy.exclude_kinds:
                         detected = [Finding(0, len(text_value), "LABELLED_VALUE", text_value)]
                         if neighbour_kind in {"PERSON", "PROVIDER", "ORGANIZATION", "TCKN", "PATIENT_ID", "IDENTIFIER"}:
                             doc_seeds.append(Finding(0, len(text_value), neighbour_kind, text_value, confidence=0.92, source="label"))
                     if detected:
                         findings.extend(detected)
                         doc_seeds.extend(detected)
-                        out.write(row, column, mask_text(text_value, detected))
+                        out.write(row, column, mask_text(text_value, detected, policy=active_policy))
                         masked[row][column] = True
                     else:
                         out.write(row, column, text_value)
                         pending_text_writes.append((sheet_idx, row, column, text_value))
                     continue
 
-                detected = detect(text_value)
+                detected = detect(text_value, policy=_NO_NER_POLICY)
                 neighbour_kind = _neighbour_label_kind(rows, masked, row, column) if not detected else None
                 if not detected and cell.ctype == xlrd.XL_CELL_DATE and neighbour_kind is not None:
                     detected = [Finding(0, len(text_value), "LABELLED_VALUE", text_value)]

@@ -10,17 +10,28 @@ from pathlib import Path
 from .core import MaskingError
 from .formats import FORMATS
 from .logging_setup import configure_logging, describe, log_path
+from .policy import PRESETS, get_policy
 
 logger = logging.getLogger(__name__)
 
 
 def parser() -> argparse.ArgumentParser:
     command = argparse.ArgumentParser(
-        prog="mask-data", description="Locally redact personal data from PDF and XLSX files."
+        prog="mask-data", description="Locally redact personal data from PDF, Office, image, and text files."
     )
     command.add_argument("source", type=Path)
     command.add_argument("-o", "--output", type=Path)
     command.add_argument("--report", type=Path, help="Write a privacy-safe JSON report")
+    command.add_argument(
+        "--preset",
+        choices=tuple(PRESETS),
+        default="medical",
+        help="Maskeleme politikası profili (varsayılan: medical)",
+    )
+    command.add_argument("--stamp-labels", action="store_true", help="Siyah kutu üzerine [TCKN]/[PERSON] etiketi yaz")
+    command.add_argument("--password", default="", help="Parola korumalı PDF şifresi")
+    command.add_argument("--allow", action="append", default=[], help="Korunacak özel terim (allowlist, tekrarlanabilir)")
+    command.add_argument("--deny", action="append", default=[], help="Zorunlu maskelenecek terim (denylist, tekrarlanabilir)")
     command.add_argument("--debug", action="store_true", help="Print the full traceback on failure")
     return command
 
@@ -34,8 +45,15 @@ def main(argv: list[str] | None = None) -> int:
         print(f"error: unsupported format: {extension or '(none)'}", file=sys.stderr)
         return 2
     output = args.output or args.source.with_name(f"{args.source.stem}.masked{extension}")
+    policy = get_policy(
+        args.preset,
+        allowlist=tuple(args.allow),
+        denylist=tuple(args.deny),
+        stamp_labels=args.stamp_labels,
+        pdf_password=args.password,
+    )
     try:
-        result = fmt.masker(args.source, output)
+        result = fmt.masker(args.source, output, policy=policy)
     except (MaskingError, OSError, ValueError) as error:
         logger.exception("maskeleme başarısız: %s", args.source)
         print(f"error: {error}", file=sys.stderr)
