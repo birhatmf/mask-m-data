@@ -3,19 +3,74 @@ import os
 import shutil
 import sys
 
-from PyInstaller.utils.hooks import collect_all
+from PyInstaller.utils.hooks import collect_all, collect_submodules
 
 
 project_root = os.path.abspath(os.path.join(SPECPATH, ".."))
+src_root = os.path.join(project_root, "src")
+
 zxing_data, zxing_binaries, zxing_hidden = collect_all("zxingcpp")
 pil_data, pil_binaries, pil_hidden = collect_all("PIL")
 
-datas = zxing_data + pil_data
+datas = zxing_data + pil_data + [
+    (os.path.join(src_root, "mask_data", "static"), os.path.join("mask_data", "static")),
+]
 binaries = zxing_binaries + pil_binaries
-hiddenimports = zxing_hidden + pil_hidden + ["pytesseract", "docx", "xlrd", "xlwt"]
+hiddenimports = (
+    zxing_hidden
+    + pil_hidden
+    + collect_submodules("uvicorn")
+    + [
+        "fastapi",
+        "starlette",
+        "starlette.staticfiles",
+        "starlette.responses",
+        "multipart",
+        "python_multipart",
+        "anyio._backends._asyncio",
+        "pydantic",
+        "fitz",
+        "pymupdf",
+        "openpyxl",
+        "pytesseract",
+        "docx",
+        "xlrd",
+        "xlwt",
+        "numpy",
+        "mask_data.web",
+        "mask_data.launcher",
+        "mask_data.os_integration",
+        "mask_data.audit",
+        "mask_data.policy",
+    ]
+)
 
-# shortcut: bundles the build machine's Tesseract + language data; release builds
-# should ship a pinned tesseract binary per platform instead of the local one.
+for optional_pkg in ("onnxruntime", "tokenizers", "rapidocr"):
+    try:
+        pkg_data, pkg_bins, pkg_hidden = collect_all(optional_pkg)
+        datas += pkg_data
+        binaries += pkg_bins
+        hiddenimports += pkg_hidden
+    except Exception:
+        pass
+
+# macOS Finder Quick Action şablonu (varsa)
+macos_workflow = os.path.join(project_root, "integrations", "macos", "Mask Data ile Filtrele.workflow")
+if sys.platform == "darwin" and os.path.isdir(macos_workflow):
+    datas.append((macos_workflow, os.path.join("integrations", "macos", "Mask Data ile Filtrele.workflow")))
+
+# Yerel ONNX modelleri:
+# - MASK_DATA_MODELS_DIR verilmişse veya repo/models varsa gömülür.
+# - MASK_DATA_BUNDLE_MODELS=1 ise ~/.mask-data/models/ner (backup hariç) gömülür.
+bundled_models = os.environ.get("MASK_DATA_MODELS_DIR") or os.path.join(project_root, "models")
+if os.path.isdir(bundled_models):
+    datas.append((bundled_models, "models"))
+elif os.environ.get("MASK_DATA_BUNDLE_MODELS") == "1":
+    user_ner = os.path.expanduser(os.path.join("~", ".mask-data", "models", "ner"))
+    if os.path.isdir(user_ner):
+        datas.append((user_ner, os.path.join("models", "ner")))
+
+# Tesseract varsa (opsiyonel yedek OCR motoru)
 tesseract = os.environ.get("MASK_DATA_TESSERACT_CMD") or shutil.which("tesseract")
 if tesseract:
     binaries.append((tesseract, "."))
@@ -27,7 +82,7 @@ if tesseract:
 
 a = Analysis(
     [os.path.join(project_root, "packaging", "desktop_entry.py")],
-    pathex=[project_root],
+    pathex=[src_root, project_root],
     binaries=binaries,
     datas=datas,
     hiddenimports=hiddenimports,
@@ -46,7 +101,7 @@ bundle = COLLECT(
     a.binaries,
     a.datas,
     strip=False,
-    upx=True,
+    upx=False,
     name="MaskData",
 )
 
@@ -57,7 +112,7 @@ if sys.platform == "darwin":
         bundle_identifier="local.mask-data.desktop",
         info_plist={
             "CFBundleDisplayName": "Mask Data",
-            "CFBundleShortVersionString": "0.1.0",
+            "CFBundleShortVersionString": "1.0.0",
             "NSHighResolutionCapable": True,
         },
     )

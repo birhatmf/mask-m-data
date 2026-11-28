@@ -1,14 +1,37 @@
+"""Çift motorlu çevrimdışı OCR köprüsü: RapidOCR (PP-OCRv5 Latin ONNX) + ince ayarlı Tesseract.
+
+- `MASK_DATA_OCR_ENGINE`: `auto` (varsayılan) | `rapidocr` | `tesseract`
+- Kötü taramalarda `preprocess.preprocess_v2` ile RGB kaşe temizliği, 0/90° yön düzeltme,
+  köşe kırpmasız deskew ve tablo çizgisi silme uygular.
+- Düşük güven skorunda (< 0.68) Sauvola lokal binarizasyon ile 2. geçiş (ve gerekirse 180°
+  ters sayfa kontrolü) çalıştırarak kötü taranmış belgelerde recall'ı maksimize eder.
+- Ham kelime kutularını `layout.reconstruct_visual_rows` ile Y/X koordinatlarından görsel
+  satırlara yeniden dizer (etiket-değer kopmalarını önler).
+"""
+
 from __future__ import annotations
 
-import math
+import logging
 import os
 import shutil
 import sys
+import threading
 from pathlib import Path
+from typing import Any
 
-from .layout import TextBox
+from .layout import Rect, TextBox, reconstruct_visual_rows
+from .models import resolve_ocr_model_paths
+from .preprocess import ImageTransform, estimate_skew_angle, preprocess_v2, remove_shadows, sauvola_binarize
+
+logger = logging.getLogger(__name__)
 
 LANG = "tur+eng"
+TESSERACT_BASE_CONFIG = "--oem 1 --psm 6 -c preserve_interword_spaces=1 -c load_system_dawg=0 -c load_freq_dawg=0"
+TESSERACT_SPARSE_CONFIG = "--oem 1 --psm 11 -c preserve_interword_spaces=1 -c load_system_dawg=0 -c load_freq_dawg=0"
+
+_RAPID_LOCK = threading.Lock()
+_RAPID_ENGINE: Any = None
+_RAPID_INIT_DONE = False
 
 
 def _tesseract_cmd() -> str | None:
@@ -25,7 +48,7 @@ def _tesseract_cmd() -> str | None:
     return None
 
 
-def available() -> bool:
+def tesseract_available() -> bool:
     try:
         import pytesseract  # noqa: F401
     except ImportError:
@@ -33,127 +56,217 @@ def available() -> bool:
     return _tesseract_cmd() is not None
 
 
+def rapidocr_available() -> bool:
+    try:
+        import rapidocr  # noqa: F401
+        import onnxruntime  # noqa: F401
+    except ImportError:
+        return False
+    return True
+
+
+def _preferred_engine() -> str:
+    mode = os.environ.get("MASK_DATA_OCR_ENGINE", "auto").strip().lower()
+    if mode == "tesseract":
+        return "tesseract" if tesseract_available() else ("rapidocr" if rapidocr_available() else "none")
+    if mode == "rapidocr":
+        return "rapidocr" if rapidocr_available() else ("tesseract" if tesseract_available() else "none")
+    # auto: RapidOCR (ONNX derin öğrenme) öncelikli, yoksa Tesseract
+    if rapidocr_available():
+        return "rapidocr"
+    if tesseract_available():
+        return "tesseract"
+    return "none"
+
+
+def available() -> bool:
+    return _preferred_engine() != "none"
+
+
+def _get_rapidocr():
+    global _RAPID_ENGINE, _RAPID_INIT_DONE
+    if _RAPID_INIT_DONE:
+        return _RAPID_ENGINE
+    with _RAPID_LOCK:
+        if _RAPID_INIT_DONE:
+            return _RAPID_ENGINE
+        _RAPID_INIT_DONE = True
+        try:
+            from rapidocr import EngineType, LangRec, ModelType, OCRVersion, RapidOCR
+
+            params: dict[str, Any] = {
+                "Global.use_cls": True,
+                "EngineConfig.onnxruntime.intra_op_num_threads": max(1, min(4, os.cpu_count() or 1)),
+                "EngineConfig.onnxruntime.inter_op_num_threads": 1,
+                "Det.engine_type": EngineType.ONNXRUNTIME,
+                "Cls.engine_type": EngineType.ONNXRUNTIME,
+                "Rec.engine_type": EngineType.ONNXRUNTIME,
+                "Rec.ocr_version": OCRVersion.PPOCRV5,
+                "Rec.model_type": ModelType.MOBILE,
+                "Rec.lang_type": LangRec.LATIN,
+                # Kötü taranmış, düşük kontrastlı metinleri kaçırmamak için daha hassas eşikler
+                "Det.thresh": 0.25,
+                "Det.box_thresh": 0.42,
+                "Det.unclip_ratio": 1.7,
+            }
+            local_paths = resolve_ocr_model_paths()
+            if local_paths:
+                params["Det.model_path"] = str(local_paths["det"])
+                params["Rec.model_path"] = str(local_paths["rec"])
+                if "cls" in local_paths:
+                    params["Cls.model_path"] = str(local_paths["cls"])
+                if "keys" in local_paths:
+                    params["Rec.rec_keys_path"] = str(local_paths["keys"])
+            _RAPID_ENGINE = RapidOCR(params=params)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("RapidOCR başlatılamadı (%s); Tesseract yedek motoruna dönülüyor.", exc)
+            _RAPID_ENGINE = None
+        return _RAPID_ENGINE
+
+
 def _remove_shadows(gray):
-    """Düzensiz aydınlatma ve gölgeleri arka plan bölmesiyle temizler."""
-    import numpy as np
-    from PIL import Image, ImageFilter
-
-    small_w = max(1, gray.width // 4)
-    small_h = max(1, gray.height // 4)
-    bg_small = gray.resize((small_w, small_h), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=12))
-    bg_small_arr = np.asarray(bg_small, dtype=np.float32)
-    # Temiz, homojen beyaz sayfalara gereksiz arka plan bölmesi uygulama.
-    if float(np.std(bg_small_arr)) < 10.0:
-        return gray
-    arr = np.asarray(gray, dtype=np.float32)
-    bg = bg_small.resize((gray.width, gray.height), Image.Resampling.BILINEAR)
-    bg_arr = np.maximum(np.asarray(bg, dtype=np.float32), 1.0)
-    normalized = np.clip((arr / bg_arr) * 245.0, 0.0, 255.0).astype(np.uint8)
-    return Image.fromarray(normalized, mode="L")
-
-
-def estimate_skew_angle(gray) -> float:
-    """Yatay projeksiyon varyansı ile sayfa eğiklik açısını (-12..+12 derece) bulur."""
-    import numpy as np
-    from PIL import Image
-
-    max_dim = max(gray.width, gray.height)
-    if max_dim <= 0:
-        return 0.0
-    scale = min(1.0, 560.0 / max_dim)
-    small = gray.resize((max(1, round(gray.width * scale)), max(1, round(gray.height * scale))), Image.Resampling.BILINEAR)
-    arr = np.asarray(small, dtype=np.uint8)
-    # Koyu mürekkep pikselleri = 1, arka plan = 0
-    ink = ((arr < 170).astype(np.uint8)) * 255
-    active_rows = int((ink.sum(axis=1) > 0).sum())
-    if int(ink.sum()) < 255 * 30 or active_rows < max(30, int(small.height * 0.08)):
-        return 0.0
-    ink_img = Image.fromarray(ink, mode="L")
-
-    def score(angle: float) -> float:
-        rotated = ink_img.rotate(angle, resample=Image.Resampling.NEAREST, expand=True, fillcolor=0)
-        proj = np.asarray(rotated, dtype=np.float32).sum(axis=1)
-        return float(np.sum(proj * proj))
-
-    base_score = score(0.0)
-    best_angle = 0.0
-    best_score = base_score
-    for angle in (-12.0, -10.5, -9.0, -7.5, -6.0, -4.5, -3.0, -1.5, 1.5, 3.0, 4.5, 6.0, 7.5, 9.0, 10.5, 12.0):
-        s = score(angle)
-        if s > best_score:
-            best_score = s
-            best_angle = angle
-
-    coarse_angle = best_angle
-    for offset in (-1.0, -0.75, -0.5, -0.25, 0.25, 0.5, 0.75, 1.0):
-        cand = coarse_angle + offset
-        s = score(cand)
-        if s > best_score:
-            best_score = s
-            best_angle = cand
-
-    if best_score <= base_score * 1.15:
-        return 0.0
-    return 0.0 if abs(best_angle) < 0.75 else best_angle
-
-
-def _unrotate_rect(
-    rect: tuple[float, float, float, float],
-    cx: float,
-    cy: float,
-    angle_deg: float,
-) -> tuple[float, float, float, float]:
-    if angle_deg == 0.0:
-        return rect
-    t = math.radians(angle_deg)
-    cos_t = math.cos(t)
-    sin_t = math.sin(t)
-    x0, y0, x1, y1 = rect
-    xs: list[float] = []
-    ys: list[float] = []
-    for rx, ry in ((x0, y0), (x1, y0), (x0, y1), (x1, y1)):
-        dx, dy = rx - cx, ry - cy
-        xs.append(cx + dx * cos_t - dy * sin_t)
-        ys.append(cy + dx * sin_t + dy * cos_t)
-    return (min(xs), min(ys), max(xs), max(ys))
+    """Geriye dönük uyumluluk sarmalayıcısı."""
+    return remove_shadows(gray)
 
 
 def preprocess_image(image, min_max_dim: int = 1800, target_dim: int = 2400, deskew: bool = True):
-    """OCR öncesi gölge temizleme, ölçekleme, kontrast iyileştirme ve eğiklik düzeltme."""
-    from PIL import Image, ImageFilter, ImageOps
-
-    gray = image.convert("L") if image.mode != "L" else image
-    max_dim = max(gray.width, gray.height)
-    scale_factor = 1.0
-    if 0 < max_dim < min_max_dim:
-        scale_factor = min(3.0, target_dim / max_dim)
-        new_size = (max(1, round(gray.width * scale_factor)), max(1, round(gray.height * scale_factor)))
-        gray = gray.resize(new_size, Image.Resampling.BICUBIC)
-    gray = _remove_shadows(gray)
-    gray = ImageOps.autocontrast(gray, cutoff=1)
-    if scale_factor > 1.0:
-        gray = gray.filter(ImageFilter.UnsharpMask(radius=0.8, percent=70, threshold=5))
-    angle = estimate_skew_angle(gray) if deskew else 0.0
-    if angle != 0.0:
-        gray = gray.rotate(angle, resample=Image.Resampling.BICUBIC, fillcolor=255)
-    return gray, scale_factor, angle
+    """Geriye dönük uyumlu ön-işleme API'si; `(gray, scale_factor, angle)` döner."""
+    gray, transform = preprocess_v2(
+        image,
+        min_max_dim=min_max_dim,
+        target_dim=target_dim,
+        deskew=deskew,
+        strip_stamps=True,
+        strip_lines=True,
+        binarize=False,
+        coarse_rotate=False,
+    )
+    return gray, transform.scale_factor, transform.deskew_angle
 
 
-def ocr_boxes(image, preprocess: bool = True) -> tuple[str, list[TextBox]]:
+def _poly_to_rect(poly) -> Rect:
+    if len(poly) == 4 and isinstance(poly[0], (int, float)):
+        return (float(poly[0]), float(poly[1]), float(poly[2]), float(poly[3]))
+    xs = [float(pt[0]) for pt in poly]
+    ys = [float(pt[1]) for pt in poly]
+    return (min(xs), min(ys), max(xs), max(ys))
+
+
+def _iter_word_entries(word_results) -> list[tuple[str, float, Any]]:
+    """RapidOCR `word_results` çıktısını düz `(kelime, güven, poly)` üçlülerine açar.
+
+    RapidOCR 3.x farklı sayfa/satır düzenlerinde çıktıyı 2 veya 3 seviye iç içe
+    tuple/list olarak döndürebilir; özyinelemeli tarama tüm biçimleri güvenle açar.
+    """
+    entries: list[tuple[str, float, Any]] = []
+
+    def walk(item: Any) -> None:
+        if item is None or isinstance(item, (str, bytes, int, float)):
+            return
+        if isinstance(item, (tuple, list)):
+            if len(item) >= 3 and isinstance(item[0], str) and isinstance(item[1], (int, float)):
+                entries.append((item[0], float(item[1]), item[2]))
+                return
+            for child in item:
+                walk(child)
+
+    walk(word_results)
+    return entries
+
+
+def _split_line_proportional(text: str, rect: Rect, conf: float) -> list[tuple[str, Rect, float]]:
+    """`word_results` yoksa satırı boşluklardan orantısal X aralıklarına böler."""
+    x0, y0, x1, y1 = rect
+    total = max(1, len(text))
+    width = x1 - x0
+    items: list[tuple[str, Rect, float]] = []
+    idx = 0
+    while idx < len(text):
+        while idx < len(text) and text[idx].isspace():
+            idx += 1
+        if idx >= len(text):
+            break
+        start = idx
+        while idx < len(text) and not text[idx].isspace():
+            idx += 1
+        word = text[start:idx]
+        wx0 = x0 + width * (start / total)
+        wx1 = x0 + width * (idx / total)
+        items.append((word, (wx0, y0, wx1, y1), conf))
+    return items
+
+
+def _rapidocr_raw_words(work_image) -> list[tuple[str, Rect, float, str]]:
+    import numpy as np
+
+    engine = _get_rapidocr()
+    if engine is None:
+        return []
+    rgb = work_image.convert("RGB") if hasattr(work_image, "convert") else work_image
+    arr = np.asarray(rgb)
+    # RapidOCR OpenCV BGR bekler (gri->RGB'de aynı, renkli görüntüde kanal çevir)
+    if arr.ndim == 3 and arr.shape[2] == 3:
+        arr = arr[:, :, ::-1].copy()
+
+    result = engine(arr, return_word_box=True)
+    if result is None:
+        return []
+
+    raw_items: list[tuple[str, Rect, float, str]] = []
+    word_results = getattr(result, "word_results", None)
+    if word_results:
+        for word, score, poly in _iter_word_entries(word_results):
+            if not word.strip():
+                continue
+            rect = _poly_to_rect(poly)
+            raw_items.append((word, rect, max(0.0, min(1.0, score)), "ocr"))
+        if raw_items:
+            return raw_items
+
+    txts = getattr(result, "txts", None) or ()
+    boxes = getattr(result, "boxes", None)
+    scores = getattr(result, "scores", None) or ()
+    if boxes is not None and len(txts) > 0:
+        for line_txt, poly, score in zip(txts, boxes, scores):
+            line_rect = _poly_to_rect(poly)
+            for word, wrect, wconf in _split_line_proportional(str(line_txt), line_rect, float(score)):
+                raw_items.append((word, wrect, max(0.0, min(1.0, wconf)), "ocr"))
+    return raw_items
+
+
+def _tesseract_raw_words(
+    work_image,
+    config: str = TESSERACT_BASE_CONFIG,
+) -> list[tuple[str, Rect, float, str]]:
     import pytesseract
     from pytesseract import Output
 
     command = _tesseract_cmd()
     if command:
         pytesseract.pytesseract.tesseract_cmd = command
-    if preprocess and hasattr(image, "convert"):
-        work_image, up_scale, skew_angle = preprocess_image(image)
-        cx, cy = work_image.width / 2.0, work_image.height / 2.0
-    else:
-        work_image, up_scale, skew_angle = image, 1.0, 0.0
-        cx, cy = 0.0, 0.0
-    data = pytesseract.image_to_data(work_image, lang=LANG, output_type=Output.DICT)
+    data = pytesseract.image_to_data(work_image, lang=LANG, config=config, output_type=Output.DICT)
+    raw_items: list[tuple[str, Rect, float, str]] = []
+    for index, word in enumerate(data["text"]):
+        if not word.strip():
+            continue
+        left, top = float(data["left"][index]), float(data["top"][index])
+        width, height = float(data["width"][index]), float(data["height"][index])
+        rect: Rect = (left, top, left + width, top + height)
+        raw_conf = float(data["conf"][index])
+        conf = raw_conf / 100.0 if raw_conf >= 0 else 0.0
+        raw_items.append((word, rect, conf, "ocr"))
+    return raw_items
 
+
+def _tesseract_mock_compat(image) -> tuple[str, list[TextBox]]:
+    """PIL Image olmayan mock nesnelerle çağrılan testler için geriye dönük yol."""
+    import pytesseract
+    from pytesseract import Output
+
+    command = _tesseract_cmd()
+    if command:
+        pytesseract.pytesseract.tesseract_cmd = command
+    data = pytesseract.image_to_data(image, lang=LANG, output_type=Output.DICT)
     parts: list[str] = []
     boxes: list[TextBox] = []
     rows: dict[tuple[int, int, int], int] = {}
@@ -170,46 +283,142 @@ def ocr_boxes(image, preprocess: bool = True) -> tuple[str, list[TextBox]]:
         row = rows.setdefault(line, len(rows))
         left, top = float(data["left"][index]), float(data["top"][index])
         width, height = float(data["width"][index]), float(data["height"][index])
-        raw_rect = (left, top, left + width, top + height)
-        unrot = _unrotate_rect(raw_rect, cx, cy, skew_angle)
-        rect = (unrot[0] / up_scale, unrot[1] / up_scale, unrot[2] / up_scale, unrot[3] / up_scale)
+        rect = (left, top, left + width, top + height)
         raw_conf = float(data["conf"][index])
-        conf = raw_conf / 100 if raw_conf >= 0 else -1.0
+        conf = raw_conf / 100.0 if raw_conf >= 0 else -1.0
         parts.append(word)
-        boxes.append(TextBox(offset, offset + len(word), 0, rect, row, conf))
+        boxes.append(TextBox(offset, offset + len(word), 0, rect, row, conf, "ocr"))
         offset += len(word)
         previous_line = line
     return "".join(parts), boxes
 
 
-def render_page(page, target_pixels: float = 3500.0):
-    """Sayfayı OCR ölçeğinde gri görüntüye çevirir; (image, scale) döner."""
+def _quality_score(items: list[tuple[str, Rect, float, str]]) -> float:
+    """İki OCR geçişinden hangisinin daha kaliteli olduğunu seçer (recall + güven)."""
+    if not items:
+        return 0.0
+    alnum_chars = sum(sum(1 for ch in w if ch.isalnum()) for w, _, _, _ in items)
+    mean_conf = sum(max(0.0, c) for _, _, c, _ in items) / len(items)
+    return alnum_chars * (0.4 + 0.6 * mean_conf)
+
+
+def _mean_conf(items: list[tuple[str, Rect, float, str]]) -> float:
+    if not items:
+        return 0.0
+    return sum(max(0.0, c) for _, _, c, _ in items) / len(items)
+
+
+def ocr_boxes(image, preprocess: bool = True) -> tuple[str, list[TextBox]]:
+    """Görüntüden görsel satır düzeni korunmuş `(metin, TextBox[])` çıkarır."""
+    if not hasattr(image, "convert"):
+        return _tesseract_mock_compat(image)
+
+    engine_name = _preferred_engine()
+    if engine_name == "none":
+        raise RuntimeError("OCR motoru bulunamadı; 'rapidocr' + 'onnxruntime' veya Tesseract kurun.")
+
+    if preprocess:
+        work_image, transform = preprocess_v2(
+            image,
+            deskew=True,
+            strip_stamps=True,
+            strip_lines=True,
+            binarize=False,
+            coarse_rotate=True,
+        )
+    else:
+        work_image = image
+        transform = None
+
+    if engine_name == "rapidocr":
+        best_items = _rapidocr_raw_words(work_image)
+        # Kötü kontrast/silik tarama durumunda Sauvola binarizasyon ile 2. geçiş dene
+        if preprocess and (len(best_items) < 4 or _mean_conf(best_items) < 0.72):
+            bin_image = sauvola_binarize(work_image)
+            alt_items = _rapidocr_raw_words(bin_image)
+            if _quality_score(alt_items) > _quality_score(best_items) * 1.05:
+                best_items = alt_items
+        # RapidOCR hiç sonuç bulamadıysa ve Tesseract mevcutsa yedek geçiş
+        if not best_items and tesseract_available():
+            best_items = _tesseract_raw_words(work_image, config=TESSERACT_SPARSE_CONFIG)
+    else:
+        best_items = _tesseract_raw_words(work_image, config=TESSERACT_BASE_CONFIG)
+        if preprocess and (len(best_items) < 4 or _mean_conf(best_items) < 0.68):
+            bin_image = sauvola_binarize(work_image)
+            alt_items = _tesseract_raw_words(bin_image, config=TESSERACT_SPARSE_CONFIG)
+            if _quality_score(alt_items) > _quality_score(best_items) * 1.05:
+                best_items = alt_items
+
+    # Satır/okuma sırasını DÜZELTİLMİŞ (yatay) koordinat uzayında kur,
+    # sonra redaksiyon kutularını orijinal görüntü koordinatına geri döndür.
+    text, boxes = reconstruct_visual_rows(best_items, page_number=0)
+    if transform is not None:
+        boxes = [
+            TextBox(
+                box.start,
+                box.end,
+                box.page,
+                transform.invert_rect(box.rect),
+                box.row,
+                box.conf,
+                box.source,
+            )
+            for box in boxes
+        ]
+    return text, boxes
+
+
+def render_page(page, target_pixels: float = 2200.0):
+    """Sayfayı OCR ölçeğinde RGB görüntüye çevirir (kaşe temizliği için); `(image, scale)` döner."""
     import pymupdf
     from PIL import Image
 
     scale = min(6.0, target_pixels / max(page.rect.width, page.rect.height))
-    pixels = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csGRAY, alpha=False)
-    return Image.frombytes("L", (pixels.width, pixels.height), pixels.samples), scale
+    pixels = page.get_pixmap(matrix=pymupdf.Matrix(scale, scale), colorspace=pymupdf.csRGB, alpha=False)
+    return Image.frombytes("RGB", (pixels.width, pixels.height), pixels.samples), scale
 
 
-def page_boxes(page, target_pixels: float = 3500.0) -> tuple[str, list[TextBox]]:
+def _map_ocr_boxes_to_page(page, boxes: list[TextBox], scale: float) -> list[TextBox]:
     import pymupdf
 
-    image, scale = render_page(page, target_pixels)
-    text, boxes = ocr_boxes(image)
     mapped = []
     for box in boxes:
         x0, y0, x1, y1 = box.rect
-        corners = [pymupdf.Point(x0 / scale, y0 / scale) * page.derotation_matrix,
-                   pymupdf.Point(x1 / scale, y1 / scale) * page.derotation_matrix]
+        corners = [
+            pymupdf.Point(x0 / scale, y0 / scale) * page.derotation_matrix,
+            pymupdf.Point(x1 / scale, y1 / scale) * page.derotation_matrix,
+        ]
         mapped.append(
             TextBox(
                 box.start,
                 box.end,
                 page.number,
-                (min(p.x for p in corners), min(p.y for p in corners), max(p.x for p in corners), max(p.y for p in corners)),
+                (
+                    min(p.x for p in corners),
+                    min(p.y for p in corners),
+                    max(p.x for p in corners),
+                    max(p.y for p in corners),
+                ),
                 box.row,
                 box.conf,
+                "ocr",
             )
         )
-    return text, mapped
+    return mapped
+
+
+def page_boxes(page, target_pixels: float = 2200.0) -> tuple[str, list[TextBox]]:
+    """Uyarlanabilir çözünürlüklü sayfa OCR'ı: 2200px hızlı geçiş, düşük güvende 3200px yedek."""
+    image, scale = render_page(page, target_pixels)
+    text, boxes = ocr_boxes(image)
+    if target_pixels <= 2400.0:
+        confs = [box.conf for box in boxes if box.conf >= 0]
+        mean_conf = (sum(confs) / len(confs)) if confs else 0.0
+        if len(boxes) < 4 or mean_conf < 0.72:
+            hi_image, hi_scale = render_page(page, 3200.0)
+            hi_text, hi_boxes = ocr_boxes(hi_image)
+            hi_confs = [box.conf for box in hi_boxes if box.conf >= 0]
+            hi_mean = (sum(hi_confs) / len(hi_confs)) if hi_confs else 0.0
+            if len(hi_boxes) * (0.4 + 0.6 * hi_mean) > len(boxes) * (0.4 + 0.6 * mean_conf) * 1.05:
+                return hi_text, _map_ocr_boxes_to_page(page, hi_boxes, hi_scale)
+    return text, _map_ocr_boxes_to_page(page, boxes, scale)

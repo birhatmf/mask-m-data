@@ -1,5 +1,5 @@
-from mask_data.desktop import main
+from mask_data.launcher import main
 
 
 if __name__ == "__main__":
-    main()
+    raise SystemExit(main())

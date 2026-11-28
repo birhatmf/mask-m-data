@@ -4,166 +4,574 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="color-scheme" content="light">
-  <title>Mask Data — Klinik belge maskeleme</title>
-  <meta name="description" content="Hastane raporlarındaki kimlik ve iletişim verilerini yerel olarak maskeleyin.">
+  <title>Mask Data — Kurumsal KVKK &amp; Belge Maskeleme Stüdyosu</title>
+  <meta name="description" content="PDF, Office, görüntü ve metin belgelerindeki kişisel verileri tamamen yerel olarak maskeleyin veya bağımsız manuel stüdyoda elle etiketleyin.">
   <link rel="stylesheet" href="/static/app.css">
   <script src="/static/app.js" defer></script>
 </head>
 <body>
   <header class="topbar">
-    <a class="brand" href="/" aria-label="Mask Data ana sayfa">
-      <span class="brand-mark" aria-hidden="true"><span></span></span>
-      <span>MASK DATA</span>
-    </a>
-    <div class="local-badge">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.6 2.8 8.8 7 10 4.2-1.2 7-5.4 7-10V6l-7-3Zm0 2.2L17 7v4c0 3.5-2 6.7-5 7.8C9 17.7 7 14.5 7 11V7l5-1.8Zm-1 3.3h2v3h3v2h-3v3h-2v-3H8v-2h3v-3Z"/></svg>
-      Yalnızca bu bilgisayarda
+    <div class="topbar-inner">
+      <a class="brand" href="/" aria-label="Mask Data ana sayfa">
+        <span class="brand-mark" aria-hidden="true">
+          <span class="bar-1"></span>
+          <span class="bar-2"></span>
+          <span class="bar-redact"></span>
+        </span>
+        <span class="brand-text">
+          <strong>MASK DATA</strong>
+          <small>Klinik belge güvenliği &amp; KVKK</small>
+        </span>
+      </a>
+
+      <nav class="mode-tabs" role="tablist" aria-label="Çalışma modu">
+        <button
+          type="button"
+          class="mode-tab is-active"
+          id="tab-auto"
+          role="tab"
+          aria-selected="true"
+          aria-controls="panel-auto"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7M15 15l2 2 4-4"/></svg>
+          <span>Otomatik &amp; Toplu Filtrele</span>
+        </button>
+        <button
+          type="button"
+          class="mode-tab"
+          id="tab-manual"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-manual"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 14h6v6h-6zM14 5h6M17 2v6M4 17h6"/></svg>
+          <span>Manuel Stüdyo &amp; Etiketle</span>
+        </button>
+        <button
+          type="button"
+          class="mode-tab"
+          id="tab-system"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-system"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M9 6v0M15 12v0M11 18v0"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></svg>
+          <span>Kurulum &amp; Sağ Tık</span>
+        </button>
+      </nav>
+
+      <div class="status-cluster">
+        <span class="offline-pill" id="engine-health" role="status" aria-atomic="true">
+          <span class="status-dot" aria-hidden="true"></span>
+          <span>Yerel · Çevrimdışı</span>
+        </span>
+      </div>
     </div>
   </header>
 
-  <main class="shell">
-    <section class="intro" aria-labelledby="page-title">
-      <p class="eyebrow">Klinik belge güvenliği</p>
-      <h1 id="page-title">Hasta kimliğini çıkar.<br><span class="redacted-word">Raporu koru.</span></h1>
-      <p class="lead">PDF, Excel, Word, görüntü ve metin hastane belgelerindeki kimlik, iletişim ve kayıt numaralarını geri döndürülemez biçimde maskeler.</p>
-
-      <div class="clinical-scope">
-        <h2>Hastane profili</h2>
-        <ul>
-          <li><span class="scope-dot remove"></span><span><strong>Kaldırılır</strong>TCKN, ad-soyad, doktor/kurum, doğum bilgisi, yaş, cinsiyet, adres ve iletişim</span></li>
-          <li><span class="scope-dot remove"></span><span><strong>Kaldırılır</strong>Protokol, dosya, rapor, erişim ve sigorta numarası; PDF’de QR ve barkodlar</span></li>
-          <li><span class="scope-dot keep"></span><span><strong>Korunur</strong>Tanı, bulgu, ilaç, laboratuvar sonucu ve işlem tarihleri</span></li>
-        </ul>
-      </div>
-    </section>
-
-    <section class="workspace" aria-labelledby="upload-title">
-      <div class="workspace-head">
-        <div>
-          <p class="step">01 / BELGE SEÇ</p>
-          <h2 id="upload-title">Raporu güvenli kopyaya dönüştür</h2>
-        </div>
-        <span class="format-pill">PDF · XLSX · DOCX · GÖRÜNTÜ · METİN</span>
-      </div>
-
-      <div id="error-summary" class="message error" role="alert" tabindex="-1" hidden>
-        <strong>Belge işlenemedi</strong>
+  <main class="page-shell">
+    <!-- Global focusable error summary (WCAG 2.2) -->
+    <div id="error-summary" class="alert-banner" role="alert" tabindex="-1" hidden>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 9v4m0 4h.01M10.3 3.9 2.4 18a2 2 0 0 0 1.7 3h15.8a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0Z"/></svg>
+      <div class="alert-copy">
+        <strong>İşlem tamamlanamadı</strong>
         <p id="error-text"></p>
       </div>
+      <button type="button" class="icon-close" id="dismiss-error" aria-label="Hatayı kapat">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
+      </button>
+    </div>
 
-      <form id="mask-form" enctype="multipart/form-data" novalidate>
-        <label class="dropzone" id="dropzone" for="file-input">
-          <input id="file-input" name="file" type="file" accept=".pdf,.xlsx,.docx,.jpg,.jpeg,.png,.tiff,.tif,.bmp,.webp,.txt,.md,.csv,.tsv,.json,.html,.xml,.rtf" required>
-          <span class="upload-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M12 3 7.5 7.5 9 9l2-2v7h2V7l2 2 1.5-1.5L12 3ZM5 13v6h14v-6h2v8H3v-8h2Z"/></svg>
-          </span>
-          <span class="drop-title">Dosyayı buraya bırakın</span>
-          <span class="drop-copy">veya bilgisayarınızdan seçin</span>
-          <span class="drop-meta">PDF, XLSX, DOCX, görüntü veya metin · En fazla 50 MB</span>
-        </label>
-        <div class="selected-file" id="selected-file" aria-live="polite" hidden>
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 2h8l5 5v15H6V2Zm2 2v16h9V8h-4V4H8Zm7 1.4V6h.6L15 5.4Z"/></svg>
-          <span><strong id="file-name"></strong><small id="file-size"></small></span>
-          <button type="button" id="clear-file">Kaldır</button>
-        </div>
-        <div class="action-row">
-          <button class="primary-action" id="submit-button" type="submit" disabled>
-            <span>Kimlik verilerini maskele</span>
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m13 5 7 7-7 7-1.4-1.4 4.6-4.6H4v-2h12.2l-4.6-4.6L13 5Z"/></svg>
-          </button>
-          <button class="secondary-action" id="inspect-button" type="button" disabled>
-            <span>İncele &amp; Elle Düzenle</span>
-          </button>
-        </div>
-      </form>
+    <!-- =================================================================
+         PANEL 1: OTOMATİK & ÇOKLU BELGE FİLTRELEME
+         ================================================================= -->
+    <section id="panel-auto" class="workspace-panel" role="tabpanel" aria-labelledby="tab-auto">
+      <div class="auto-grid">
+        <!-- Sol sütun: Politika profili & kapsam -->
+        <aside class="policy-column">
+          <div class="hero-card">
+            <p class="eyebrow">Klinik belge güvenliği · Kurumsal KVKK</p>
+            <h1>Kişisel veriyi çıkar.<br><span class="calcite-highlight">Belgeyi koru.</span></h1>
+            <p class="hero-lead">Tekli veya çoklu PDF, Excel, Word, görüntü ve metin dosyalarını buluta çıkmadan kalıcı olarak maskeleyin.</p>
+          </div>
 
-      <div class="processing" id="processing" aria-live="polite" hidden>
-        <div class="scan-track" aria-hidden="true"><span></span></div>
-        <strong>Belge taranıyor ve güvenli kopya hazırlanıyor</strong>
-        <p>Kimlik alanları bulunuyor, kalıcı olarak kaldırılıyor ve çıktı yeniden kontrol ediliyor.</p>
+          <section class="card policy-card" aria-labelledby="preset-heading">
+            <div class="card-head">
+              <h2 id="preset-heading">Maskeleme Profili</h2>
+              <span class="chip warm">Politika</span>
+            </div>
+            <div class="preset-list" id="preset-list" role="radiogroup" aria-labelledby="preset-heading">
+              <!-- JS tarafından /api/presets ile doldurulur; no-JS varsayılanı -->
+              <label class="preset-item is-selected">
+                <input type="radio" name="preset" value="medical" checked>
+                <span class="preset-body">
+                  <strong>Klinik / Hastane Raporu</strong>
+                  <small>Hasta kimliği, iletişim, doktor/kurum kaldırılır; tanı ve tahlil korunur.</small>
+                </span>
+              </label>
+            </div>
+
+            <details class="advanced-drawer" id="advanced-options">
+              <summary>
+                <span>Gelişmiş kurumsal ayarlar</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+              </summary>
+              <div class="advanced-body">
+                <label class="toggle-row">
+                  <input type="checkbox" id="opt-stamp-labels">
+                  <span>Siyah kutu üzerine kategori etiketi bas (<code>[TCKN]</code>, <code>[PERSON]</code>)</span>
+                </label>
+
+                <div class="field-group">
+                  <label for="opt-password">Parola korumalı PDF şifresi (isteğe bağlı)</label>
+                  <input id="opt-password" type="password" autocomplete="off" placeholder="Örn. TCKN veya belge şifresi">
+                </div>
+
+                <div class="field-group">
+                  <label for="opt-allowlist">Korunacak terimler (Allowlist)</label>
+                  <input id="opt-allowlist" type="text" placeholder="Örn. Allianz Sigorta A.Ş., Genel Müdürlük">
+                  <small>Virgülle ayırın; bu ifadeler asla maskelenmez.</small>
+                </div>
+
+                <div class="field-group">
+                  <label for="opt-denylist">Zorunlu maskelenecek terimler (Denylist)</label>
+                  <input id="opt-denylist" type="text" placeholder="Örn. VIP-00412, Özel Protokol">
+                  <small>Virgülle ayırın; eşleşen her ifade kesin maskelenir.</small>
+                </div>
+              </div>
+            </details>
+          </section>
+        </aside>
+
+        <!-- Sağ sütun: Tekli / Çoklu Dosya Yükleme & Sonuç -->
+        <section class="card upload-card" aria-labelledby="upload-title">
+          <div class="card-head">
+            <div>
+              <p class="step-tag">01 / BELGE YÜKLE</p>
+              <h2 id="upload-title">Tekli veya çoklu belge seçin</h2>
+            </div>
+            <span class="chip mineral">PDF · XLSX · DOCX · GÖRÜNTÜ · METİN</span>
+          </div>
+
+          <form id="mask-form" enctype="multipart/form-data" novalidate>
+            <label class="dropzone" id="dropzone" for="file-input">
+              <input
+                id="file-input"
+                name="file"
+                type="file"
+                multiple
+                accept=".pdf,.xlsx,.xlsm,.xls,.docx,.jpg,.jpeg,.png,.tiff,.tif,.bmp,.webp,.txt,.md,.csv,.tsv,.json,.html,.xml,.rtf"
+              >
+              <span class="drop-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="M12 16V4m0 0-4 4m4-4 4 4M4 16v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              </span>
+              <span class="drop-title">Bir veya birden çok belgeyi buraya bırakın</span>
+              <span class="drop-sub">Birden çok PDF seçildiğinde toplu paralel maskeleme ve ZIP çıktısı otomatik açılır</span>
+              <span class="drop-meta">Dosya başına en fazla 50 MB · Toplu en fazla 50 belge</span>
+            </label>
+
+            <!-- Seçili dosya kuyruğu -->
+            <div class="queue-box" id="queue-box" hidden>
+              <div class="queue-head">
+                <span class="queue-summary" id="queue-summary" role="status" aria-atomic="true">0 belge seçildi</span>
+                <div class="queue-actions">
+                  <button type="button" class="link-btn" id="add-more-btn">+ Belge ekle</button>
+                  <button type="button" class="link-btn danger" id="clear-files-btn">Tümünü temizle</button>
+                </div>
+              </div>
+              <ul class="file-queue" id="file-queue"></ul>
+            </div>
+
+            <div class="action-bar">
+              <button class="btn btn-primary" id="submit-button" type="submit" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"/></svg>
+                <span id="submit-label">Kimlik verilerini maskele</span>
+              </button>
+              <button class="btn btn-secondary" id="inspect-button" type="button" disabled>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Zm10 3a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z"/></svg>
+                <span>Ön İncele &amp; Onayla</span>
+              </button>
+            </div>
+            <p class="helper-note" id="batch-hint" hidden>Çoklu belge modunda tüm dosyalar seçili profille paralel maskelenir ve raporla birlikte ZIP olarak indirilir.</p>
+          </form>
+
+          <!-- İşleniyor durumu -->
+          <div class="processing-box" id="processing" aria-live="polite" hidden>
+            <div class="scan-track" aria-hidden="true"><span></span></div>
+            <strong id="processing-title">Belge taranıyor ve güvenli kopya hazırlanıyor</strong>
+            <p id="processing-desc">Kişisel veriler tespit ediliyor, kalıcı olarak kaldırılıyor ve çıktı piksel düzeyinde doğrulanıyor.</p>
+          </div>
+
+          <!-- Sonuç kartı -->
+          <div class="result-box" id="result" tabindex="-1" hidden>
+            <div class="result-head">
+              <span class="result-badge" aria-hidden="true">
+                <svg viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></svg>
+              </span>
+              <div>
+                <p class="step-tag">02 / TAMAMLANDI</p>
+                <h3 id="result-heading">Maskelenmiş kopya hazır</h3>
+              </div>
+            </div>
+
+            <div class="stat-strip">
+              <div class="stat-tile">
+                <strong id="redacted-count">0</strong>
+                <span>Maskelenen alan</span>
+              </div>
+              <div class="stat-tile">
+                <strong id="entity-count">0</strong>
+                <span id="entity-metric-label">Veri kategorisi</span>
+              </div>
+            </div>
+
+            <ul class="category-pills" id="entity-list" aria-label="Maskelenen veri kategorileri"></ul>
+
+            <div class="result-actions">
+              <a class="btn btn-dark" id="download-link" href="#" download>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 18v2h16v-2"/></svg>
+                <span id="download-label">Güvenli dosyayı indir</span>
+              </a>
+            </div>
+            <p class="review-note">Paylaşmadan önce maskelenen alanları ve korunan içeriği gözle kontrol edin.</p>
+          </div>
+        </section>
       </div>
 
-      <div class="result" id="result" tabindex="-1" hidden>
-        <div class="result-title">
-          <span class="success-icon" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M9.2 16.6 4.6 12l1.4-1.4 3.2 3.2L18 5l1.4 1.4-10.2 10.2Z"/></svg>
-          </span>
-          <div><p class="step">02 / TAMAMLANDI</p><h2>Maskelenmiş kopya hazır</h2></div>
+      <!-- Otomatik Ön İnceleme Stüdyosu (Tekli PDF/Görsel için) -->
+      <section class="card studio-panel" id="auto-editor-panel" aria-labelledby="auto-editor-title" hidden>
+        <div class="studio-toolbar">
+          <div class="studio-title-block">
+            <p class="step-tag">OTOMATİK ÖN İNCELEME &amp; ONAY</p>
+            <h2 id="auto-editor-title">Tespitleri onaylayın veya elle alan ekleyin</h2>
+          </div>
+          <div class="studio-controls">
+            <label class="slider-control">
+              <span>Güven eşiği: <strong id="threshold-value">%55</strong></span>
+              <input id="threshold-slider" type="range" min="0" max="100" step="5" value="55">
+            </label>
+            <label class="select-control">
+              <span>Elle ekleme türü</span>
+              <select id="auto-manual-kind">
+                <option value="PERSON">Ad-Soyad</option>
+                <option value="TCKN">TCKN</option>
+                <option value="PHONE">Telefon</option>
+                <option value="EMAIL">E-posta</option>
+                <option value="ADDRESS">Adres</option>
+                <option value="PLATE">Plaka</option>
+                <option value="PATIENT_ID">Protokol / Dosya No</option>
+                <option value="SIGNATURE">İmza / Kaşe</option>
+                <option value="MANUAL">Diğer</option>
+              </select>
+            </label>
+            <label class="compact-toggle">
+              <input type="checkbox" id="auto-stamp-labels">
+              <span>Etiket bas</span>
+            </label>
+            <button type="button" class="btn btn-ghost" id="auto-cancel-btn">İptal</button>
+            <button type="button" class="btn btn-primary" id="auto-apply-btn">Seçilenleri Kalıcı Maskele</button>
+          </div>
         </div>
-        <div class="result-stats">
-          <div><strong id="redacted-count">0</strong><span>maskelenen alan</span></div>
-          <div><strong id="entity-count">0</strong><span>veri kategorisi</span></div>
+
+        <div class="studio-legend">
+          <span class="legend-item"><i class="dot high"></i> %85+ Kesin</span>
+          <span class="legend-item"><i class="dot medium"></i> %55–84 Şüpheli</span>
+          <span class="legend-item"><i class="dot low"></i> &lt;%55 Düşük</span>
+          <span class="legend-item"><i class="dot manual"></i> Elle Çizilen</span>
+          <span class="legend-tip">Kutuya tıklayarak aç/kapat · Boş alana sürükleyerek yeni kutu çiz</span>
         </div>
-        <ul class="entity-list" id="entity-list" aria-label="Maskelenen veri kategorileri"></ul>
-        <a class="download-action" id="download-link" href="#" download>
-          Güvenli dosyayı indir
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M11 3h2v10l3.5-3.5 1.4 1.4-5.9 5.9-5.9-5.9 1.4-1.4L11 13V3ZM5 19h14v2H5v-2Z"/></svg>
-        </a>
-        <p class="review-note">Paylaşmadan önce siyah alanları ve klinik içeriği son kez gözle kontrol edin.</p>
+
+        <div class="studio-body">
+          <div class="canvas-pane">
+            <div class="canvas-bar" id="auto-page-nav" hidden>
+              <button type="button" class="btn btn-ghost btn-sm" id="auto-prev-page">← Önceki</button>
+              <span class="page-counter" id="auto-page-indicator">Sayfa 1 / 1</span>
+              <button type="button" class="btn btn-ghost btn-sm" id="auto-next-page">Sonraki →</button>
+            </div>
+            <div class="canvas-viewport">
+              <div class="canvas-stage" id="auto-canvas-stage">
+                <img id="auto-page-image" alt="Belge sayfası önizlemesi" draggable="false">
+                <svg id="auto-overlay-svg" class="overlay-svg"></svg>
+              </div>
+            </div>
+          </div>
+          <aside class="studio-sidebar">
+            <div class="sidebar-head">
+              <h3>Seçili Alanlar (<span id="auto-selected-count">0</span>)</h3>
+            </div>
+            <ul class="findings-list" id="auto-findings-list"></ul>
+          </aside>
+        </div>
+      </section>
+    </section>
+
+    <!-- =================================================================
+         PANEL 2: BAĞIMSIZ ELLE MANUEL FİLTRELEME & ETİKETLEME STÜDYOSU
+         (Uygulamanın otomatik motorundan tamamen bağımsız!)
+         ================================================================= -->
+    <section id="panel-manual" class="workspace-panel" role="tabpanel" aria-labelledby="tab-manual" hidden>
+      <!-- Manuel Stüdyo Giriş Ekranı -->
+      <div id="manual-empty-state" class="manual-launcher card">
+        <div class="manual-launcher-copy">
+          <p class="eyebrow">Bağımsız Çalışma Alanı · Sıfır Otomatik Müdahale</p>
+          <h2>Tertemiz Elle Maskeleme &amp; Etiketleme Stüdyosu</h2>
+          <p>Bu alan uygulamanın yapay zekâ ve kural motorundan <strong>tamamen bağımsız</strong> çalışır. Belgeniz OCR/NER beklemeden anında açılır; yalnızca sizin çizdiğiniz ve etiketlediğiniz bölgeler kalıcı olarak karartılır.</p>
+          <div class="manual-features">
+            <span class="chip warm">Sıfır gürültü · Anında açılış</span>
+            <span class="chip mineral">Özel etiketleme &amp; kutu damgalama</span>
+            <span class="chip mineral">Ctrl+Z Geri Al &amp; JSON Etiket Dışa Aktar</span>
+          </div>
+        </div>
+
+        <div class="manual-upload-box">
+          <label class="dropzone compact" id="manual-dropzone" for="manual-file-input">
+            <input id="manual-file-input" type="file" accept=".pdf,.jpg,.jpeg,.png,.tiff,.tif,.bmp,.webp">
+            <span class="drop-icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M4 4h6v6H4zM14 14h6v6h-6zM14 5h6M17 2v6M4 17h6"/></svg>
+            </span>
+            <span class="drop-title">PDF veya görsel bırakın</span>
+            <span class="drop-sub">Doğrudan temiz tuvalde açılır (PDF, PNG, JPG, TIFF, WebP)</span>
+          </label>
+          <div class="manual-pass-row">
+            <label for="manual-password">Parolalı PDF ise şifre:</label>
+            <input id="manual-password" type="password" autocomplete="off" placeholder="İsteğe bağlı">
+          </div>
+        </div>
+      </div>
+
+      <!-- Manuel Stüdyo Aktif Tuval -->
+      <div id="manual-workspace" class="card studio-panel manual-studio" hidden>
+        <div class="studio-toolbar">
+          <div class="studio-title-block">
+            <p class="step-tag">BAĞIMSIZ MANUEL STÜDYO</p>
+            <h2 id="manual-doc-name">Belge</h2>
+          </div>
+          <div class="studio-controls">
+            <button type="button" class="btn btn-ghost btn-sm" id="manual-undo-btn" disabled title="Son kutuyu geri al (Ctrl+Z)">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14 4 9l5-5M4 9h11a5 5 0 1 1 0 10h-2"/></svg>
+              <span>Geri Al</span>
+            </button>
+            <button type="button" class="btn btn-ghost btn-sm" id="manual-clear-page-btn" disabled>Sayfayı Temizle</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="manual-export-json-btn" disabled>Etiket JSON İndir</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="manual-close-btn">Yeni Belge</button>
+            <button type="button" class="btn btn-primary" id="manual-apply-btn" disabled>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"/></svg>
+              <span>Kalıcı Maskele &amp; İndir</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Etiket Paleti Çubuğu -->
+        <div class="label-palette-bar">
+          <div class="palette-chips" id="manual-label-chips" role="radiogroup" aria-label="Aktif etiket kategorisi">
+            <button type="button" class="label-chip is-active" data-kind="PERSON" data-color="#FD7B41">Ad-Soyad</button>
+            <button type="button" class="label-chip" data-kind="TCKN" data-color="#C44D18">TCKN</button>
+            <button type="button" class="label-chip" data-kind="PHONE" data-color="#3C4044">Telefon</button>
+            <button type="button" class="label-chip" data-kind="ADDRESS" data-color="#8A5A2B">Adres</button>
+            <button type="button" class="label-chip" data-kind="PLATE" data-color="#255D7A">Plaka / Şasi</button>
+            <button type="button" class="label-chip" data-kind="SIGNATURE" data-color="#6B3FA0">İmza / Kaşe</button>
+            <button type="button" class="label-chip" data-kind="FINANCIAL" data-color="#1D6E52">IBAN / Kart</button>
+            <button type="button" class="label-chip" data-kind="CUSTOM" data-color="#111315">Özel</button>
+          </div>
+
+          <div class="palette-extras">
+            <input
+              type="text"
+              id="manual-custom-label"
+              class="custom-label-input"
+              maxlength="28"
+              placeholder="Özel etiket metni (ör. [MÜŞTERİ])"
+              aria-label="Özel kutu etiketi"
+            >
+            <label class="compact-toggle">
+              <input type="checkbox" id="manual-stamp-labels" checked>
+              <span>Kutuya etiketi yaz</span>
+            </label>
+          </div>
+        </div>
+
+        <div class="studio-body">
+          <div class="canvas-pane">
+            <div class="canvas-bar">
+              <div class="page-controls">
+                <button type="button" class="btn btn-ghost btn-sm" id="manual-prev-page" disabled>← Önceki</button>
+                <span class="page-counter" id="manual-page-indicator">Sayfa 1 / 1</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="manual-next-page" disabled>Sonraki →</button>
+              </div>
+              <div class="zoom-controls" aria-label="Yakınlaştırma">
+                <button type="button" class="btn btn-ghost btn-sm" id="manual-zoom-out" aria-label="Uzaklaştır">−</button>
+                <span class="zoom-value" id="manual-zoom-val">%100</span>
+                <button type="button" class="btn btn-ghost btn-sm" id="manual-zoom-in" aria-label="Yakınlaştır">+</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="manual-zoom-reset">Sıfırla</button>
+              </div>
+            </div>
+            <div class="canvas-viewport" id="manual-viewport">
+              <div class="canvas-stage is-draw-mode" id="manual-canvas-stage">
+                <img id="manual-page-image" alt="Manuel düzenleme belge sayfası" draggable="false">
+                <svg id="manual-overlay-svg" class="overlay-svg"></svg>
+              </div>
+            </div>
+          </div>
+
+          <aside class="studio-sidebar">
+            <div class="sidebar-head">
+              <h3>Çizilen Kutular (<span id="manual-box-count">0</span>)</h3>
+              <small>Tuvalde sürükleyip çiz · Sağdan etiketle veya sil</small>
+            </div>
+            <ul class="findings-list" id="manual-boxes-list"></ul>
+            <div class="manual-result-banner" id="manual-result-banner" hidden>
+              <strong>Maskeleme tamamlandı</strong>
+              <a class="btn btn-dark btn-sm" id="manual-download-link" href="#" download>Güvenli Dosyayı İndir</a>
+            </div>
+          </aside>
+        </div>
       </div>
     </section>
-    <section class="editor-panel" id="editor-panel" aria-labelledby="editor-title" hidden>
-      <div class="editor-toolbar">
-        <div>
-          <p class="step">İNTERAKTİF İNCELEME STÜDYOSU</p>
-          <h2 id="editor-title">Kutuları doğrulayın veya elle alan çizin</h2>
+
+    <!-- =================================================================
+         PANEL 3: TEK TIKLA KURULUM & SAĞ TIK ENTEGRASYONU (SIFIR TERMİNAL)
+         ================================================================= -->
+    <section id="panel-system" class="workspace-panel" role="tabpanel" aria-labelledby="tab-system" hidden>
+      <div class="system-hero hero-card">
+        <div class="system-hero-copy">
+          <p class="eyebrow">SIFIR TERMİNAL · OTOMATİK İŞLETİM SİSTEMİ ALGILAMA</p>
+          <h2>Tek Tıkla Kurulum &amp; Sağ Tık Entegrasyonu</h2>
+          <p class="hero-lead">Terminal veya komut bilgisi gerekmez. Sisteminiz otomatik algılanır; sağ tıkla hızlı maskelemeyi ve masaüstü uygulama kısayolunu buradan tek tıkla kurup kaldırabilirsiniz.</p>
         </div>
-        <div class="editor-controls">
-          <label class="threshold-control">
-            <span>Güven eşiği: <strong id="threshold-value">%55</strong></span>
-            <input id="threshold-slider" type="range" min="0" max="100" step="5" value="55">
-          </label>
-          <label class="manual-kind-control">
-            <span>Elle çizim türü:</span>
-            <select id="manual-kind">
-              <option value="PERSON">Ad-Soyad</option>
-              <option value="TCKN">TCKN</option>
-              <option value="PHONE">Telefon</option>
-              <option value="EMAIL">E-posta</option>
-              <option value="ADDRESS">Adres</option>
-              <option value="PATIENT_ID">Protokol / Dosya No</option>
-              <option value="SIGNATURE">İmza / Kaşe</option>
-              <option value="MANUAL">Diğer (Manuel)</option>
-            </select>
-          </label>
-          <button type="button" class="ghost-btn" id="cancel-editor">İptal</button>
-          <button type="button" class="apply-btn" id="apply-editor">Seçilenleri Kalıcı Maskele</button>
+        <div class="os-badge-card" aria-live="polite">
+          <span class="os-badge-label">Algılanan Sistem</span>
+          <strong id="sys-os-label">Kontrol ediliyor...</strong>
+          <span class="os-badge-sub" id="sys-os-platform">Otomatik yapılandırma hazır</span>
         </div>
       </div>
 
-      <div class="editor-legend">
-        <span><i class="dot high"></i> %85–100 Kesin</span>
-        <span><i class="dot medium"></i> %55–84 Şüpheli (İncele)</span>
-        <span><i class="dot low"></i> &lt;%55 Düşük Öneri</span>
-        <span><i class="dot manual"></i> Elle Çizilen</span>
-        <span class="legend-hint">Kutuya tıklayarak kaldır/ekle · Boş alana sürükleyerek yeni kutu çiz</span>
+      <div class="system-grid">
+        <!-- Kart 1: Sağ Tık Hızlı Maskeleme -->
+        <article class="card system-card" aria-labelledby="sys-ctx-title">
+          <div class="card-head">
+            <div>
+              <p class="step-tag">01 / HIZLI DOSYALAMA</p>
+              <h3 id="sys-ctx-title">Sağ Tık Menüsü ile Anında Filtrele</h3>
+            </div>
+            <span class="status-pill is-missing" id="sys-ctx-badge" role="status">Kontrol ediliyor</span>
+          </div>
+
+          <p class="system-desc">Bilgisayarınızdaki herhangi bir PDF, Excel, Word veya görsel dosyasına sağ tıklayıp <strong>“Mask Data ile filtrele”</strong> seçtiğinizde arayüz açılmadan dosyanın hemen yanına <code>masked-...</code> kopyası oluşturulur.</p>
+
+          <div class="system-hint-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
+            <p id="sys-context-hint">İşletim sisteminize uygun sağ tık entegrasyonu tek tıkla yapılandırılır.</p>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" class="btn btn-primary" id="sys-ctx-install-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              <span>Sağ Tık Menüsünü Otomatik Kur</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="sys-ctx-uninstall-btn" disabled>Kaldır</button>
+          </div>
+
+          <p class="system-feedback" id="sys-ctx-feedback" role="status" aria-live="polite" hidden></p>
+        </article>
+
+        <!-- Kart 2: Terminalsiz Uygulama Kısayolu -->
+        <article class="card system-card" aria-labelledby="sys-sc-title">
+          <div class="card-head">
+            <div>
+              <p class="step-tag">02 / MASAÜSTÜ UYGULAMASI</p>
+              <h3 id="sys-sc-title">Terminalsiz Uygulama Kısayolu</h3>
+            </div>
+            <span class="status-pill is-missing" id="sys-sc-badge" role="status">Kontrol ediliyor</span>
+          </div>
+
+          <p class="system-desc">Masaüstünüze ve Uygulamalar / Başlat menünüze <strong>Mask Data</strong> simgesi ekler. Çift tıkladığınızda terminal açılmadan yerel sunucu arka planda başlar ve uygulama bağımsız pencerede açılır.</p>
+
+          <div class="system-hint-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
+            <p>Kurulumdan sonra tarayıcı adresi yazmanız gerekmez; normal bir masaüstü uygulaması gibi tek tıkla başlatabilirsiniz.</p>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" class="btn btn-primary" id="sys-sc-install-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Uygulama Kısayolunu Oluştur</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="sys-sc-uninstall-btn" disabled>Kaldır</button>
+          </div>
+
+          <p class="system-feedback" id="sys-sc-feedback" role="status" aria-live="polite" hidden></p>
+        </article>
       </div>
 
-      <div class="editor-body">
-        <div class="canvas-column">
-          <div class="page-nav" id="page-nav" hidden>
-            <button type="button" id="prev-page">← Önceki</button>
-            <span id="page-indicator">Sayfa 1 / 1</span>
-            <button type="button" id="next-page">Sonraki →</button>
+      <!-- Kart 3: KVKK Denetim Günlüğü (Ham PII İçermez) -->
+      <article class="card audit-card" aria-labelledby="sys-audit-title">
+        <div class="card-head">
+          <div>
+            <p class="step-tag">03 / KURUMSAL KVKK UYUM</p>
+            <h3 id="sys-audit-title">Yerel Denetim Günlüğü (Ham PII İçermez)</h3>
           </div>
-          <div class="canvas-stage" id="canvas-stage">
-            <img id="page-image" alt="Belge sayfası önizlemesi" draggable="false">
-            <svg id="overlay-svg" class="overlay-svg"></svg>
+          <div class="audit-actions">
+            <a class="btn btn-dark btn-sm" id="sys-audit-csv" href="/api/audit/export.csv" download="mask-data-denetim-gunlugu.csv">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 18v2h16v-2"/></svg>
+              <span>Denetim CSV İndir</span>
+            </a>
           </div>
         </div>
-        <aside class="editor-sidebar">
-          <div class="sidebar-head">
-            <h3>Tespit Edilen Alanlar (<span id="selected-count">0</span>)</h3>
+        <p class="system-desc">Tüm maskeleme işlemleri yalnızca SHA-256 belge özeti, tarih, profil ve maskelenen kategori sayılarıyla kaydedilir; dosya adları veya kişisel veriler asla yazılmaz.</p>
+        <div class="audit-stats">
+          <div class="stat-tile">
+            <strong id="audit-total-runs">0</strong>
+            <span>Toplam işlem</span>
           </div>
-          <ul class="findings-list" id="findings-list"></ul>
-        </aside>
-      </div>
+          <div class="stat-tile">
+            <strong id="audit-total-files">0</strong>
+            <span>İşlenen belge</span>
+          </div>
+          <div class="stat-tile">
+            <strong id="audit-total-redacted">0</strong>
+            <span>Maskelenen alan</span>
+          </div>
+        </div>
+        <div class="audit-table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Zaman (UTC)</th>
+                <th>Kanal</th>
+                <th>Profil</th>
+                <th>Biçim</th>
+                <th>Maskelenen</th>
+                <th>Süre</th>
+              </tr>
+            </thead>
+            <tbody id="audit-recent-body">
+              <tr><td colspan="6" class="audit-empty">Henüz kaydedilmiş denetim işlemi yok.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- Kart 4: Yerel Sunucu & Başlatıcı Bilgisi -->
+      <article class="card system-footer-card" aria-labelledby="sys-runtime-title">
+        <div class="system-runtime-info">
+          <h3 id="sys-runtime-title">Yerel Uygulama Oturumu</h3>
+          <p class="system-desc">Tüm maskeleme işlemleri %100 çevrimdışı olarak bu bilgisayarda çalışır. Başlatıcı: <code id="sys-command">—</code></p>
+          <p class="system-feedback" id="sys-shutdown-feedback" role="status" aria-live="polite" hidden></p>
+        </div>
+        <div class="system-runtime-actions">
+          <button type="button" class="btn btn-ghost" id="sys-refresh-btn">Durumu Yenile</button>
+          <button type="button" class="btn btn-danger-outline" id="sys-shutdown-btn" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+            <span>Yerel Sunucuyu Kapat</span>
+          </button>
+        </div>
+      </article>
     </section>
   </main>
 
-  <footer>
-    <p>Yüklenen belge geçici çalışma alanında işlenir ve yanıt tamamlanınca silinir.</p>
-    <p><strong>Sınır:</strong> Taranmış PDF ve görüntüler yerel OCR ile işlenir; düşük çözünürlük ve el yazısı kaçabilir.</p>
+  <footer class="site-footer">
+    <p>Tüm işlemler yalnızca bu bilgisayarda yerel olarak yürütülür; belgeler dış sunucuya gönderilmez ve oturum bitiminde silinir.</p>
+    <p>Masaüstü sağ tık hızlı filtreleme (<code>--context-filter</code>) ve CLI profilleri (<code>mask-data --preset</code>) tam çevrimdışı çalışır.</p>
   </footer>
 </body>
 </html>
