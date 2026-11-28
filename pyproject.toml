@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "mask-data"
-version = "0.1.0"
-description = "Yerel calisan KVKK odakli PDF ve XLSX maskeleme araci"
+version = "1.0.0"
+description = "Yerel çalışan kurumsal KVKK ve klinik belge maskeleme uygulaması"
 readme = "README.md"
 requires-python = ">=3.10"
 dependencies = [
@@ -37,6 +37,7 @@ build = [
 
 [project.scripts]
 mask-data = "mask_data.cli:main"
+mask-data-app = "mask_data.launcher:main"
 mask-data-desktop = "mask_data.desktop:main"
 mask-data-web = "mask_data.web:main"
 mask-data-bench = "mask_data.bench:main"

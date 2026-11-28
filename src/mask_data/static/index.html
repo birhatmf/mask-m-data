@@ -47,6 +47,17 @@
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h6v6H4zM14 14h6v6h-6zM14 5h6M17 2v6M4 17h6"/></svg>
           <span>Manuel Stüdyo &amp; Etiketle</span>
         </button>
+        <button
+          type="button"
+          class="mode-tab"
+          id="tab-system"
+          role="tab"
+          aria-selected="false"
+          aria-controls="panel-system"
+        >
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M9 6v0M15 12v0M11 18v0"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></svg>
+          <span>Kurulum &amp; Sağ Tık</span>
+        </button>
       </nav>
 
       <div class="status-cluster">
@@ -415,6 +426,146 @@
           </aside>
         </div>
       </div>
+    </section>
+
+    <!-- =================================================================
+         PANEL 3: TEK TIKLA KURULUM & SAĞ TIK ENTEGRASYONU (SIFIR TERMİNAL)
+         ================================================================= -->
+    <section id="panel-system" class="workspace-panel" role="tabpanel" aria-labelledby="tab-system" hidden>
+      <div class="system-hero hero-card">
+        <div class="system-hero-copy">
+          <p class="eyebrow">SIFIR TERMİNAL · OTOMATİK İŞLETİM SİSTEMİ ALGILAMA</p>
+          <h2>Tek Tıkla Kurulum &amp; Sağ Tık Entegrasyonu</h2>
+          <p class="hero-lead">Terminal veya komut bilgisi gerekmez. Sisteminiz otomatik algılanır; sağ tıkla hızlı maskelemeyi ve masaüstü uygulama kısayolunu buradan tek tıkla kurup kaldırabilirsiniz.</p>
+        </div>
+        <div class="os-badge-card" aria-live="polite">
+          <span class="os-badge-label">Algılanan Sistem</span>
+          <strong id="sys-os-label">Kontrol ediliyor...</strong>
+          <span class="os-badge-sub" id="sys-os-platform">Otomatik yapılandırma hazır</span>
+        </div>
+      </div>
+
+      <div class="system-grid">
+        <!-- Kart 1: Sağ Tık Hızlı Maskeleme -->
+        <article class="card system-card" aria-labelledby="sys-ctx-title">
+          <div class="card-head">
+            <div>
+              <p class="step-tag">01 / HIZLI DOSYALAMA</p>
+              <h3 id="sys-ctx-title">Sağ Tık Menüsü ile Anında Filtrele</h3>
+            </div>
+            <span class="status-pill is-missing" id="sys-ctx-badge" role="status">Kontrol ediliyor</span>
+          </div>
+
+          <p class="system-desc">Bilgisayarınızdaki herhangi bir PDF, Excel, Word veya görsel dosyasına sağ tıklayıp <strong>“Mask Data ile filtrele”</strong> seçtiğinizde arayüz açılmadan dosyanın hemen yanına <code>masked-...</code> kopyası oluşturulur.</p>
+
+          <div class="system-hint-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
+            <p id="sys-context-hint">İşletim sisteminize uygun sağ tık entegrasyonu tek tıkla yapılandırılır.</p>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" class="btn btn-primary" id="sys-ctx-install-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+              <span>Sağ Tık Menüsünü Otomatik Kur</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="sys-ctx-uninstall-btn" disabled>Kaldır</button>
+          </div>
+
+          <p class="system-feedback" id="sys-ctx-feedback" role="status" aria-live="polite" hidden></p>
+        </article>
+
+        <!-- Kart 2: Terminalsiz Uygulama Kısayolu -->
+        <article class="card system-card" aria-labelledby="sys-sc-title">
+          <div class="card-head">
+            <div>
+              <p class="step-tag">02 / MASAÜSTÜ UYGULAMASI</p>
+              <h3 id="sys-sc-title">Terminalsiz Uygulama Kısayolu</h3>
+            </div>
+            <span class="status-pill is-missing" id="sys-sc-badge" role="status">Kontrol ediliyor</span>
+          </div>
+
+          <p class="system-desc">Masaüstünüze ve Uygulamalar / Başlat menünüze <strong>Mask Data</strong> simgesi ekler. Çift tıkladığınızda terminal açılmadan yerel sunucu arka planda başlar ve uygulama bağımsız pencerede açılır.</p>
+
+          <div class="system-hint-box">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="M8 20h8M12 18v2"/></svg>
+            <p>Kurulumdan sonra tarayıcı adresi yazmanız gerekmez; normal bir masaüstü uygulaması gibi tek tıkla başlatabilirsiniz.</p>
+          </div>
+
+          <div class="action-bar">
+            <button type="button" class="btn btn-primary" id="sys-sc-install-btn">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+              <span>Uygulama Kısayolunu Oluştur</span>
+            </button>
+            <button type="button" class="btn btn-ghost" id="sys-sc-uninstall-btn" disabled>Kaldır</button>
+          </div>
+
+          <p class="system-feedback" id="sys-sc-feedback" role="status" aria-live="polite" hidden></p>
+        </article>
+      </div>
+
+      <!-- Kart 3: KVKK Denetim Günlüğü (Ham PII İçermez) -->
+      <article class="card audit-card" aria-labelledby="sys-audit-title">
+        <div class="card-head">
+          <div>
+            <p class="step-tag">03 / KURUMSAL KVKK UYUM</p>
+            <h3 id="sys-audit-title">Yerel Denetim Günlüğü (Ham PII İçermez)</h3>
+          </div>
+          <div class="audit-actions">
+            <a class="btn btn-dark btn-sm" id="sys-audit-csv" href="/api/audit/export.csv" download="mask-data-denetim-gunlugu.csv">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 18v2h16v-2"/></svg>
+              <span>Denetim CSV İndir</span>
+            </a>
+          </div>
+        </div>
+        <p class="system-desc">Tüm maskeleme işlemleri yalnızca SHA-256 belge özeti, tarih, profil ve maskelenen kategori sayılarıyla kaydedilir; dosya adları veya kişisel veriler asla yazılmaz.</p>
+        <div class="audit-stats">
+          <div class="stat-tile">
+            <strong id="audit-total-runs">0</strong>
+            <span>Toplam işlem</span>
+          </div>
+          <div class="stat-tile">
+            <strong id="audit-total-files">0</strong>
+            <span>İşlenen belge</span>
+          </div>
+          <div class="stat-tile">
+            <strong id="audit-total-redacted">0</strong>
+            <span>Maskelenen alan</span>
+          </div>
+        </div>
+        <div class="audit-table-wrap">
+          <table class="audit-table">
+            <thead>
+              <tr>
+                <th>Zaman (UTC)</th>
+                <th>Kanal</th>
+                <th>Profil</th>
+                <th>Biçim</th>
+                <th>Maskelenen</th>
+                <th>Süre</th>
+              </tr>
+            </thead>
+            <tbody id="audit-recent-body">
+              <tr><td colspan="6" class="audit-empty">Henüz kaydedilmiş denetim işlemi yok.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </article>
+
+      <!-- Kart 4: Yerel Sunucu & Başlatıcı Bilgisi -->
+      <article class="card system-footer-card" aria-labelledby="sys-runtime-title">
+        <div class="system-runtime-info">
+          <h3 id="sys-runtime-title">Yerel Uygulama Oturumu</h3>
+          <p class="system-desc">Tüm maskeleme işlemleri %100 çevrimdışı olarak bu bilgisayarda çalışır. Başlatıcı: <code id="sys-command">—</code></p>
+          <p class="system-feedback" id="sys-shutdown-feedback" role="status" aria-live="polite" hidden></p>
+        </div>
+        <div class="system-runtime-actions">
+          <button type="button" class="btn btn-ghost" id="sys-refresh-btn">Durumu Yenile</button>
+          <button type="button" class="btn btn-danger-outline" id="sys-shutdown-btn" hidden>
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg>
+            <span>Yerel Sunucuyu Kapat</span>
+          </button>
+        </div>
+      </article>
     </section>
   </main>
 

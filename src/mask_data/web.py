@@ -6,6 +6,8 @@ import json
 import logging
 import os
 import tempfile
+import threading
+import time
 import zipfile
 from dataclasses import asdict
 from pathlib import Path
@@ -14,19 +16,27 @@ from zipfile import BadZipFile
 
 import uvicorn
 from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 from openpyxl.utils.exceptions import InvalidFileException
 from pydantic import BaseModel, Field
 from starlette.background import BackgroundTask
 from starlette.concurrency import run_in_threadpool
 
-from . import ner, ocr
+from . import __version__, ner, ocr
+from .audit import export_audit_csv, record_event, sha256_file, summarize_audit
 from .batch import mask_many
 from .core import MaskingError
 from .editor import STORE, apply_session, inspect_file
 from .formats import ACCEPT, CATEGORIES, FORMATS
 from .logging_setup import configure_logging, describe
+from .os_integration import (
+    get_integration_status,
+    install_app_shortcut,
+    install_context_menu,
+    uninstall_app_shortcut,
+    uninstall_context_menu,
+)
 from .policy import get_policy, list_presets
 
 logger = logging.getLogger(__name__)
@@ -34,6 +44,13 @@ logger = logging.getLogger(__name__)
 STATIC = Path(__file__).with_name("static")
 MAX_UPLOAD_BYTES = 50 * 1024 * 1024
 MAX_BATCH_FILES = 50
+_SERVER_HANDLE = None
+
+
+def register_server_handle(server) -> None:
+    """Terminalsiz uygulama başlatıcısının yerel sunucuyu arayüzden kapatabilmesi için kaydeder."""
+    global _SERVER_HANDLE
+    _SERVER_HANDLE = server
 
 app = FastAPI(title="Mask Data", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
@@ -69,6 +86,7 @@ def index() -> FileResponse:
 def health() -> dict:
     return {
         "status": "ok",
+        "version": __version__,
         "ner_available": ner.available(),
         "ocr_available": ocr.available(),
         "ocr_engine": ocr._preferred_engine(),
@@ -76,9 +94,96 @@ def health() -> dict:
     }
 
 
+@app.get("/api/audit/summary")
+def api_audit_summary() -> dict:
+    return summarize_audit(recent_limit=15)
+
+
+@app.get("/api/audit/export.csv")
+def api_audit_export_csv() -> Response:
+    csv_text = export_audit_csv()
+    return Response(
+        content=csv_text,
+        media_type="text/csv; charset=utf-8",
+        headers={"Content-Disposition": 'attachment; filename="mask-data-denetim-gunlugu.csv"'},
+    )
+
+
 @app.get("/api/presets")
 def api_presets() -> dict:
     return {"presets": list_presets()}
+
+
+def _system_status_payload() -> dict:
+    status = get_integration_status()
+    status["can_shutdown"] = _SERVER_HANDLE is not None
+    return status
+
+
+@app.get("/api/system/status")
+def api_system_status() -> dict:
+    return _system_status_payload()
+
+
+@app.post("/api/system/context-menu/install")
+def api_system_context_install() -> dict:
+    try:
+        result = install_context_menu()
+    except Exception as error:  # noqa: BLE001
+        logger.warning("sağ tık kurulumu başarısız: %s", describe(error))
+        raise HTTPException(500, f"Sağ tık menüsü kurulamadı: {describe(error)}") from error
+    return {**result, "status": _system_status_payload()}
+
+
+@app.post("/api/system/context-menu/uninstall")
+def api_system_context_uninstall() -> dict:
+    try:
+        result = uninstall_context_menu()
+    except Exception as error:  # noqa: BLE001
+        logger.warning("sağ tık kaldırma başarısız: %s", describe(error))
+        raise HTTPException(500, f"Sağ tık menüsü kaldırılamadı: {describe(error)}") from error
+    return {**result, "status": _system_status_payload()}
+
+
+@app.post("/api/system/shortcut/install")
+def api_system_shortcut_install() -> dict:
+    try:
+        result = install_app_shortcut()
+    except Exception as error:  # noqa: BLE001
+        logger.warning("kısayol kurulumu başarısız: %s", describe(error))
+        raise HTTPException(500, f"Uygulama kısayolu oluşturulamadı: {describe(error)}") from error
+    return {**result, "status": _system_status_payload()}
+
+
+@app.post("/api/system/shortcut/uninstall")
+def api_system_shortcut_uninstall() -> dict:
+    try:
+        result = uninstall_app_shortcut()
+    except Exception as error:  # noqa: BLE001
+        logger.warning("kısayol kaldırma başarısız: %s", describe(error))
+        raise HTTPException(500, f"Uygulama kısayolu kaldırılamadı: {describe(error)}") from error
+    return {**result, "status": _system_status_payload()}
+
+
+@app.post("/api/system/shutdown")
+def api_system_shutdown() -> dict:
+    if _SERVER_HANDLE is None:
+        return {
+            "shutting_down": False,
+            "message": "Sunucu komut satırından başlatıldığı için buradan kapatılamaz; terminalde Ctrl+C kullanın.",
+        }
+
+    def _stop() -> None:
+        if _SERVER_HANDLE is not None:
+            _SERVER_HANDLE.should_exit = True
+
+    timer = threading.Timer(0.25, _stop)
+    timer.daemon = True
+    timer.start()
+    return {
+        "shutting_down": True,
+        "message": "Yerel Mask Data sunucusu kapatıldı. Bu pencereyi güvenle kapatabilirsiniz.",
+    }
 
 
 @app.get("/formats")
@@ -137,6 +242,7 @@ async def mask(
         pdf_password=password,
     )
 
+    started = time.perf_counter()
     temporary = tempfile.TemporaryDirectory(prefix="mask-data-")
     source = Path(temporary.name) / f"source{extension}"
     output = Path(temporary.name) / f"safe{extension}"
@@ -156,15 +262,43 @@ async def mask(
         temporary.cleanup()
         raise
     except (MaskingError, OSError, ValueError, BadZipFile, InvalidFileException, KeyError) as error:
+        record_event(
+            channel="web_single",
+            preset=policy.preset,
+            extension=extension,
+            status="error",
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            input_sha256=sha256_file(source),
+        )
         temporary.cleanup()
         logger.warning("maskeleme reddedildi: %s", describe(error))
         raise HTTPException(422, str(error)) from error
     except Exception as error:  # noqa: BLE001
+        record_event(
+            channel="web_single",
+            preset=policy.preset,
+            extension=extension,
+            status="error",
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            input_sha256=sha256_file(source),
+        )
         temporary.cleanup()
         logger.exception("beklenmeyen hata")
         raise HTTPException(500, describe(error)) from error
     finally:
         await file.close()
+
+    record_event(
+        channel="web_single",
+        preset=policy.preset,
+        extension=extension,
+        status="ok",
+        redacted=int(result.get("redacted", 0)),
+        counts=result.get("counts"),
+        duration_ms=int((time.perf_counter() - started) * 1000),
+        input_sha256=sha256_file(source),
+        output_sha256=sha256_file(output),
+    )
 
     counts = base64.urlsafe_b64encode(
         json.dumps(result["counts"], separators=(",", ":")).encode()
@@ -206,6 +340,7 @@ async def api_mask_batch(
         pdf_password=password,
     )
 
+    started = time.perf_counter()
     temporary = tempfile.TemporaryDirectory(prefix="mask-data-batch-")
     in_dir = Path(temporary.name) / "in"
     out_dir = Path(temporary.name) / "out"
@@ -281,6 +416,22 @@ async def api_mask_batch(
                 "items": manifest_items,
             }
             zf.writestr("rapor.json", json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+        merged_counts: dict[str, int] = {}
+        for res in results:
+            if res.ok:
+                for k, v in res.counts.items():
+                    merged_counts[k] = merged_counts.get(k, 0) + int(v)
+        record_event(
+            channel="web_batch",
+            preset=policy.preset,
+            extension=".zip",
+            status="ok" if succeeded else "error",
+            file_count=len(files),
+            redacted=total_redacted,
+            counts=merged_counts,
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            output_sha256=sha256_file(zip_path),
+        )
     except HTTPException:
         temporary.cleanup()
         raise
@@ -398,6 +549,7 @@ async def api_apply(payload: ApplyRequest):
     session = STORE.pop(payload.session_id)
     if session is None:
         raise HTTPException(404, "Oturum bulunamadı veya süresi doldu.")
+    started = time.perf_counter()
     fmt = FORMATS[session.extension]
     try:
         output, result = await run_in_threadpool(
@@ -414,6 +566,18 @@ async def api_apply(payload: ApplyRequest):
         session.cleanup()
         logger.exception("beklenmeyen uygulama hatası")
         raise HTTPException(500, describe(error)) from error
+
+    record_event(
+        channel="web_manual" if session.mode == "manual" else "web_review",
+        preset="manual" if session.mode == "manual" else "review",
+        extension=session.extension,
+        status="ok",
+        redacted=int(result.get("redacted", 0)),
+        counts=result.get("counts"),
+        duration_ms=int((time.perf_counter() - started) * 1000),
+        input_sha256=sha256_file(session.source),
+        output_sha256=sha256_file(output),
+    )
 
     counts = base64.urlsafe_b64encode(
         json.dumps(result["counts"], separators=(",", ":")).encode()

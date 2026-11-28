@@ -4,9 +4,11 @@ import argparse
 import json
 import logging
 import sys
+import time
 import traceback
 from pathlib import Path
 
+from .audit import record_event, sha256_file
 from .core import MaskingError
 from .formats import FORMATS
 from .logging_setup import configure_logging, describe, log_path
@@ -52,21 +54,50 @@ def main(argv: list[str] | None = None) -> int:
         stamp_labels=args.stamp_labels,
         pdf_password=args.password,
     )
+    started = time.perf_counter()
     try:
         result = fmt.masker(args.source, output, policy=policy)
     except (MaskingError, OSError, ValueError) as error:
+        record_event(
+            channel="cli",
+            preset=policy.preset,
+            extension=extension,
+            status="error",
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            input_sha256=sha256_file(args.source),
+        )
         logger.exception("maskeleme başarısız: %s", args.source)
         print(f"error: {error}", file=sys.stderr)
         if args.debug:
             traceback.print_exc()
         return 2
     except Exception as error:  # noqa: BLE001
+        record_event(
+            channel="cli",
+            preset=policy.preset,
+            extension=extension,
+            status="error",
+            duration_ms=int((time.perf_counter() - started) * 1000),
+            input_sha256=sha256_file(args.source),
+        )
         logger.exception("beklenmeyen hata: %s", args.source)
         print(f"error: {describe(error)}", file=sys.stderr)
         print(f"details: {log_path()} (MASK_DATA_LOG_STDERR=1 ile canlı izleyin)", file=sys.stderr)
         if args.debug:
             traceback.print_exc()
         return 1
+
+    record_event(
+        channel="cli",
+        preset=policy.preset,
+        extension=extension,
+        status="ok",
+        redacted=int(result.get("redacted", 0)),
+        counts=result.get("counts"),
+        duration_ms=int((time.perf_counter() - started) * 1000),
+        input_sha256=sha256_file(args.source),
+        output_sha256=sha256_file(output),
+    )
 
     rendered = json.dumps(result, ensure_ascii=False, indent=2)
     if args.report:

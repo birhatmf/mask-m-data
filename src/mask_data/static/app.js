@@ -45,8 +45,10 @@ const MANUAL_KINDS = [
 // --- Shared DOM & Alerts ----------------------------------------------------
 const tabAuto = document.querySelector("#tab-auto");
 const tabManual = document.querySelector("#tab-manual");
+const tabSystem = document.querySelector("#tab-system");
 const panelAuto = document.querySelector("#panel-auto");
 const panelManual = document.querySelector("#panel-manual");
+const panelSystem = document.querySelector("#panel-system");
 const engineHealth = document.querySelector("#engine-health");
 const errorSummary = document.querySelector("#error-summary");
 const errorText = document.querySelector("#error-text");
@@ -79,17 +81,23 @@ function decodeBase64Json(value) {
 // --- Mode Tab Switching -----------------------------------------------------
 function switchMode(mode) {
   clearError();
-  const isManual = mode === "manual";
-  tabAuto.classList.toggle("is-active", !isManual);
-  tabAuto.setAttribute("aria-selected", String(!isManual));
-  tabManual.classList.toggle("is-active", isManual);
-  tabManual.setAttribute("aria-selected", String(isManual));
-  panelAuto.hidden = isManual;
-  panelManual.hidden = !isManual;
+  const modes = [
+    ["auto", tabAuto, panelAuto],
+    ["manual", tabManual, panelManual],
+    ["system", tabSystem, panelSystem],
+  ];
+  modes.forEach(([key, tabEl, panelEl]) => {
+    const active = mode === key;
+    tabEl.classList.toggle("is-active", active);
+    tabEl.setAttribute("aria-selected", String(active));
+    panelEl.hidden = !active;
+  });
+  if (mode === "system") loadSystemStatus();
 }
 
 tabAuto.addEventListener("click", () => switchMode("auto"));
 tabManual.addEventListener("click", () => switchMode("manual"));
+tabSystem.addEventListener("click", () => switchMode("system"));
 
 // --- Engine Health, Formats & Presets Boot ----------------------------------
 let supportedExtensions = new Set([
@@ -1089,5 +1097,193 @@ window.addEventListener("keydown", (ev) => {
     manualStudioBoxes = manualStudioBoxes.filter((m) => m.id !== selectedManualId);
     selectedManualId = null;
     renderManualStudio();
+  }
+});
+
+// ============================================================================
+// PANEL 3: TEK TIKLA KURULUM & SAĞ TIK ENTEGRASYONU (AUTO OS DETECTION)
+// ============================================================================
+const sysOsLabel = document.querySelector("#sys-os-label");
+const sysOsPlatform = document.querySelector("#sys-os-platform");
+const sysContextHint = document.querySelector("#sys-context-hint");
+const sysCtxBadge = document.querySelector("#sys-ctx-badge");
+const sysCtxInstallBtn = document.querySelector("#sys-ctx-install-btn");
+const sysCtxUninstallBtn = document.querySelector("#sys-ctx-uninstall-btn");
+const sysCtxFeedback = document.querySelector("#sys-ctx-feedback");
+const sysScBadge = document.querySelector("#sys-sc-badge");
+const sysScInstallBtn = document.querySelector("#sys-sc-install-btn");
+const sysScUninstallBtn = document.querySelector("#sys-sc-uninstall-btn");
+const sysScFeedback = document.querySelector("#sys-sc-feedback");
+const sysCommand = document.querySelector("#sys-command");
+const sysRefreshBtn = document.querySelector("#sys-refresh-btn");
+const sysShutdownBtn = document.querySelector("#sys-shutdown-btn");
+const sysShutdownFeedback = document.querySelector("#sys-shutdown-feedback");
+const auditTotalRuns = document.querySelector("#audit-total-runs");
+const auditTotalFiles = document.querySelector("#audit-total-files");
+const auditTotalRedacted = document.querySelector("#audit-total-redacted");
+const auditRecentBody = document.querySelector("#audit-recent-body");
+
+const CHANNEL_LABELS = {
+  web_single: "Web · Tekli",
+  web_batch: "Web · Toplu ZIP",
+  web_review: "Web · Ön İnceleme",
+  web_manual: "Manuel Stüdyo",
+  context_menu: "Sağ Tık",
+  cli: "Komut Satırı",
+};
+
+const PLATFORM_NAMES = {
+  linux: "Linux Masaüstü · Dolphin, GNOME Files & Nemo",
+  windows: "Windows · Yönetici yetkisi gerekmeden HKCU kaydı",
+  macos: "macOS · Finder Hızlı Eylemi & ~/Applications",
+};
+
+function renderSystemStatus(status) {
+  if (!status || !status.os) return;
+  sysOsLabel.textContent = status.os.label || status.os.platform || "Bilinmeyen";
+  sysOsPlatform.textContent = PLATFORM_NAMES[status.os.platform] || "Otomatik algılama";
+  if (status.os.context_hint) sysContextHint.textContent = status.os.context_hint;
+  sysCommand.textContent = status.command || "—";
+
+  const ctxInstalled = Boolean(status.context_menu_installed);
+  sysCtxBadge.textContent = ctxInstalled ? "Kurulu" : "Kurulu Değil";
+  sysCtxBadge.classList.toggle("is-installed", ctxInstalled);
+  sysCtxBadge.classList.toggle("is-missing", !ctxInstalled);
+  sysCtxInstallBtn.querySelector("span").textContent = ctxInstalled
+    ? "Sağ Tık Menüsünü Güncelle"
+    : "Sağ Tık Menüsünü Otomatik Kur";
+  sysCtxUninstallBtn.disabled = !ctxInstalled;
+
+  const scInstalled = Boolean(status.shortcut_installed);
+  sysScBadge.textContent = scInstalled ? "Kurulu" : "Kurulu Değil";
+  sysScBadge.classList.toggle("is-installed", scInstalled);
+  sysScBadge.classList.toggle("is-missing", !scInstalled);
+  sysScInstallBtn.querySelector("span").textContent = scInstalled
+    ? "Kısayolu Yeniden Oluştur"
+    : "Uygulama Kısayolunu Oluştur";
+  sysScUninstallBtn.disabled = !scInstalled;
+
+  sysShutdownBtn.hidden = !status.can_shutdown;
+}
+
+function showSystemFeedback(el, message, isError = false) {
+  el.textContent = message;
+  el.classList.toggle("is-error", isError);
+  el.hidden = !message;
+}
+
+async function loadAuditSummary() {
+  try {
+    const resp = await fetch("/api/audit/summary");
+    if (!resp.ok) return;
+    const data = await resp.json();
+    auditTotalRuns.textContent = String(data.total_runs ?? 0);
+    auditTotalFiles.textContent = String(data.total_files ?? 0);
+    auditTotalRedacted.textContent = String(data.total_redacted ?? 0);
+
+    auditRecentBody.replaceChildren();
+    const recent = data.recent || [];
+    if (!recent.length) {
+      const tr = document.createElement("tr");
+      const td = document.createElement("td");
+      td.colSpan = 6;
+      td.className = "audit-empty";
+      td.textContent = "Henüz kaydedilmiş denetim işlemi yok.";
+      tr.append(td);
+      auditRecentBody.append(tr);
+      return;
+    }
+    recent.forEach((ev) => {
+      const tr = document.createElement("tr");
+      const cells = [
+        (ev.timestamp || "").replace("T", " ").replace("+00:00", ""),
+        CHANNEL_LABELS[ev.channel] || ev.channel || "—",
+        ev.preset || "—",
+        (ev.extension || "—").toUpperCase(),
+        String(ev.redacted ?? 0),
+        `${ev.duration_ms ?? 0} ms`,
+      ];
+      cells.forEach((val) => {
+        const td = document.createElement("td");
+        td.textContent = val;
+        tr.append(td);
+      });
+      auditRecentBody.append(tr);
+    });
+  } catch (_) {}
+}
+
+async function loadSystemStatus() {
+  loadAuditSummary();
+  try {
+    const resp = await fetch("/api/system/status");
+    if (!resp.ok) throw new Error("Sistem durumu okunamadı.");
+    renderSystemStatus(await resp.json());
+  } catch (err) {
+    showError(err.message);
+  }
+}
+
+async function runSystemAction(endpoint, feedbackEl, buttons) {
+  clearError();
+  buttons.forEach((b) => { b.disabled = true; });
+  showSystemFeedback(feedbackEl, "İşlem uygulanıyor...", false);
+  try {
+    const resp = await fetch(endpoint, { method: "POST" });
+    const payload = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      throw new Error(payload.detail || "İşlem tamamlanamadı.");
+    }
+    if (payload.status) renderSystemStatus(payload.status);
+    showSystemFeedback(feedbackEl, payload.message || "İşlem tamamlandı.", !payload.ok);
+  } catch (err) {
+    showSystemFeedback(feedbackEl, err.message, true);
+    await loadSystemStatus();
+  } finally {
+    sysCtxInstallBtn.disabled = false;
+    sysScInstallBtn.disabled = false;
+  }
+}
+
+sysCtxInstallBtn.addEventListener("click", () => {
+  runSystemAction("/api/system/context-menu/install", sysCtxFeedback, [sysCtxInstallBtn, sysCtxUninstallBtn]);
+});
+
+sysCtxUninstallBtn.addEventListener("click", () => {
+  runSystemAction("/api/system/context-menu/uninstall", sysCtxFeedback, [sysCtxInstallBtn, sysCtxUninstallBtn]);
+});
+
+sysScInstallBtn.addEventListener("click", () => {
+  runSystemAction("/api/system/shortcut/install", sysScFeedback, [sysScInstallBtn, sysScUninstallBtn]);
+});
+
+sysScUninstallBtn.addEventListener("click", () => {
+  runSystemAction("/api/system/shortcut/uninstall", sysScFeedback, [sysScInstallBtn, sysScUninstallBtn]);
+});
+
+sysRefreshBtn.addEventListener("click", () => {
+  showSystemFeedback(sysCtxFeedback, "");
+  showSystemFeedback(sysScFeedback, "");
+  loadSystemStatus();
+});
+
+sysShutdownBtn.addEventListener("click", async () => {
+  clearError();
+  sysShutdownBtn.disabled = true;
+  try {
+    const resp = await fetch("/api/system/shutdown", { method: "POST" });
+    const payload = await resp.json().catch(() => ({}));
+    showSystemFeedback(
+      sysShutdownFeedback,
+      payload.message || "Yerel sunucu kapatıldı.",
+      !payload.shutting_down
+    );
+    if (payload.shutting_down) {
+      engineHealth.querySelector("span:last-child").textContent = "Sunucu Kapatıldı";
+    } else {
+      sysShutdownBtn.disabled = false;
+    }
+  } catch (err) {
+    showSystemFeedback(sysShutdownFeedback, "Sunucu zaten kapatıldı. Pencereyi kapatabilirsiniz.", false);
   }
 });

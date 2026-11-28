@@ -1465,6 +1465,239 @@ code {
   color: var(--color-success);
 }
 
+/* --- Panel 3: Setup & Right-Click Integration --------------------------- */
+.system-hero {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+}
+
+.system-hero-copy {
+  flex: 1 1 460px;
+}
+
+.system-hero-copy h2 {
+  margin: 0 0 8px;
+  font-size: 24px;
+  line-height: 1.2;
+  color: #FFFFFF;
+}
+
+.os-badge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 220px;
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
+  background: var(--color-charcoal-deep);
+  border: 1px solid rgba(237, 191, 155, 0.4);
+}
+
+.os-badge-label {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--color-peach);
+}
+
+.os-badge-card strong {
+  font-size: 16px;
+  color: #FFFFFF;
+}
+
+.os-badge-sub {
+  font-size: 12px;
+  color: #CFCED0;
+}
+
+.system-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  margin-bottom: 24px;
+}
+
+.system-card {
+  display: flex;
+  flex-direction: column;
+}
+
+.system-card h3,
+.system-footer-card h3 {
+  margin: 0;
+  font-size: 17px;
+  color: var(--color-charcoal);
+}
+
+.system-desc {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--color-ink-muted);
+}
+
+.system-hint-box {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 12px 14px;
+  border-radius: var(--radius-md);
+  background: var(--color-warm-surface);
+  border: 1px solid var(--color-peach);
+  color: var(--color-charcoal);
+  font-size: 13px;
+  margin-bottom: auto;
+}
+
+.system-hint-box svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  margin-top: 2px;
+  fill: none;
+  stroke: var(--color-accent-text);
+  stroke-width: 1.9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.system-hint-box p {
+  margin: 0;
+}
+
+.status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 11px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.status-pill.is-installed {
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border: 1px solid rgba(29, 110, 82, 0.3);
+}
+
+.status-pill.is-missing {
+  background: var(--color-muted);
+  color: var(--color-ink-muted);
+  border: 1px solid var(--color-mineral-strong);
+}
+
+.system-feedback {
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-sm);
+  font-size: 13px;
+  font-weight: 600;
+  background: var(--color-success-bg);
+  color: var(--color-success);
+  border: 1px solid rgba(29, 110, 82, 0.28);
+}
+
+.system-feedback.is-error {
+  background: var(--color-danger-bg);
+  color: var(--color-danger);
+  border-color: rgba(179, 38, 30, 0.3);
+}
+
+.system-footer-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+
+.system-runtime-info {
+  flex: 1 1 380px;
+}
+
+.system-runtime-info .system-desc {
+  margin: 4px 0 0;
+  font-size: 13px;
+  word-break: break-word;
+}
+
+.system-runtime-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.btn-danger-outline {
+  background: var(--color-surface);
+  color: var(--color-danger);
+  border-color: rgba(179, 38, 30, 0.45);
+}
+
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--color-danger-bg);
+  border-color: var(--color-danger);
+}
+
+/* KVKK Audit Card */
+.audit-card {
+  margin-bottom: 24px;
+}
+
+.audit-stats {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.audit-table-wrap {
+  overflow-x: auto;
+  border: 1px solid var(--color-mineral);
+  border-radius: var(--radius-md);
+}
+
+.audit-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.audit-table th,
+.audit-table td {
+  padding: 9px 12px;
+  text-align: left;
+  border-bottom: 1px solid var(--color-mineral);
+  white-space: nowrap;
+}
+
+.audit-table thead th {
+  background: var(--color-muted);
+  color: var(--color-charcoal);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.audit-table tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.audit-empty {
+  text-align: center !important;
+  color: var(--color-ink-muted);
+  padding: 18px 12px !important;
+}
+
 /* --- Footer ------------------------------------------------------------- */
 .site-footer {
   margin-top: auto;
@@ -1484,7 +1717,8 @@ code {
 @media (max-width: 1040px) {
   .auto-grid,
   .manual-launcher,
-  .studio-body {
+  .studio-body,
+  .system-grid {
     grid-template-columns: 1fr;
   }
 
