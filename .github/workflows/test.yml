@@ -1,0 +1,63 @@
+name: Tests
+
+on:
+  push:
+    branches: ["main", "dev", "v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.12"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+      - name: Sistem OCR bağımlılıkları (Tesseract + Türkçe/İngilizce dil paketleri)
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends tesseract-ocr tesseract-ocr-tur tesseract-ocr-eng
+      - name: Bağımlılıkları kur
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e ".[ocr,ai,office,dev]"
+      - name: Yerel Türkçe PII NER ONNX modelini indir (entegrasyon testleri için)
+        run: python scripts/prepare_models.py --ner modernbert
+      - name: Testleri çalıştır
+        run: python -m unittest discover -s tests -v
+
+  minimal-install:
+    # Temel kurulum (`pip install mask-data`, ekstrasız) import anında çökmemeli.
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Sadece temel bağımlılıkları kur (extra YOK)
+        run: |
+          python -m pip install --upgrade pip
+          pip install -e .
+      - name: Giriş noktalarını import et (xlrd/numpy/Pillow/ofis extra'ları olmadan)
+        run: |
+          python -c "import mask_data; print('ok', mask_data.__version__)"
+          python -c "import mask_data.web; print('web ok')"
+          python -c "import mask_data.cli; print('cli ok')"
+          python -c "import mask_data.formats; print('formats ok')"
+          python -c "import mask_data.launcher; print('launcher ok')"
+      - name: Basit metin/PDF maskeleme smoke testi (ekstrasız)
+        run: |
+          python - <<'PY'
+          from mask_data import mask_text
+          out = mask_text("Hasta Adı Soyadı: Ayşe Yılmaz T.C.: 10000000146")
+          assert "Ayşe Yılmaz" not in out and "10000000146" not in out, out
+          print("smoke ok:", out)
+          PY
+

@@ -14,4 +14,5 @@ pdf-deid-dataset-main/
 models/
 hatali-tarama/
 .claude/
+.agents/
 downloads/

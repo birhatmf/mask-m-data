@@ -11,6 +11,8 @@ import threading
 import time
 import uuid
 import zipfile
+from collections import deque
+from contextlib import contextmanager
 from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
@@ -45,9 +47,45 @@ from .policy import get_policy, list_presets
 logger = logging.getLogger(__name__)
 
 STATIC = Path(__file__).with_name("static")
-MAX_UPLOAD_BYTES = 50 * 1024 * 1024
-MAX_BATCH_FILES = 50
+
+
+def _env_int(name: str, default: int) -> int:
+    try:
+        return int(os.environ.get(name, "").strip() or default)
+    except (TypeError, ValueError):
+        return default
+
+
+MAX_UPLOAD_BYTES = _env_int("MASK_DATA_MAX_UPLOAD_BYTES", 50 * 1024 * 1024)
+MAX_BATCH_FILES = _env_int("MASK_DATA_MAX_BATCH_FILES", 50)
+# Eş zamanlı ağır işlem sınırı (tek makinede CPU/DoS koruması)
+MAX_CONCURRENT_JOBS = _env_int("MASK_DATA_MAX_CONCURRENT_JOBS", max(2, (os.cpu_count() or 2)))
+# IP başına dakikada izin verilen istek sayısı (0 = kapalı)
+RATE_LIMIT_PER_MIN = _env_int("MASK_DATA_RATE_LIMIT_PER_MIN", 60)
 _SERVER_HANDLE = None
+
+# Sunucu modu: public dağıtımda tehlikeli masaüstü uç noktaları kapatılır.
+def _server_mode() -> bool:
+    return os.environ.get("MASK_DATA_SERVER_MODE") == "1"
+
+
+def _require_local_only() -> None:
+    if _server_mode():
+        raise HTTPException(403, "Bu masaüstü uç noktası sunucu modunda devre dışı.")
+
+
+_JOB_SLOTS = threading.BoundedSemaphore(MAX_CONCURRENT_JOBS)
+_JOB_SLOTS_LOCK = threading.Lock()
+_RATE_BUCKETS: dict[str, deque[float]] = {}
+_RATE_LOCK = threading.Lock()
+
+
+def _client_key(request: Request) -> str:
+    # X-Forwarded-For (nginx) ilk adresi; yoksa bağlantı IP'si
+    forwarded = request.headers.get("x-forwarded-for", "")
+    if forwarded:
+        return forwarded.split(",")[0].strip()
+    return request.client.host if request.client else "unknown"
 
 
 def register_server_handle(server) -> None:
@@ -59,13 +97,62 @@ app = FastAPI(title="Mask Data", docs_url=None, redoc_url=None, openapi_url=None
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 
 
+_ALLOWED_HOSTS = frozenset(
+    {"127.0.0.1", "localhost", "::1", "testserver", "0.0.0.0"}
+)
+
+
+def _host_allowed(host_header: str) -> bool:
+    """DNS-rebinding savunması: Host başlığı yerel bir ad olmalı.
+
+    Yalnızca 127.0.0.1'e bağlanmak DNS-rebinding'i durdurmaz; saldırgan alan adı
+    yerel IP'ye çözüp tarayıcıdan aynı-origin POST gönderebilir. Host beyaz listesi
+    (port son eki atılarak) bu sınıfı kapatır. `MASK_DATA_ALLOWED_HOSTS` ile genişletilebilir.
+    """
+    override = os.environ.get("MASK_DATA_ALLOWED_HOSTS", "")
+    allowed = _ALLOWED_HOSTS | {h.strip().lower() for h in override.split(",") if h.strip()}
+    name = (host_header or "").strip().lower()
+    if name.startswith("["):  # IPv6 [::1]:port
+        name = name[1:].split("]", 1)[0]
+    else:
+        name = name.rsplit(":", 1)[0] if name.count(":") == 1 else name
+    return name in allowed
+
+
+def _rate_limited(key: str) -> bool:
+    if RATE_LIMIT_PER_MIN <= 0:
+        return False
+    now = time.monotonic()
+    window_start = now - 60.0
+    with _RATE_LOCK:
+        bucket = _RATE_BUCKETS.setdefault(key, deque())
+        while bucket and bucket[0] < window_start:
+            bucket.popleft()
+        if len(bucket) >= RATE_LIMIT_PER_MIN:
+            return True
+        bucket.append(now)
+        # Bellek sızıntısını önle: boş IP kovalarını periyodik temizle
+        if len(_RATE_BUCKETS) > 4096:
+            for k in [k for k, v in _RATE_BUCKETS.items() if not v][:2048]:
+                _RATE_BUCKETS.pop(k, None)
+    return False
+
+
 @app.middleware("http")
 async def privacy_headers(request: Request, call_next):
+    if not _host_allowed(request.headers.get("host", "")):
+        return JSONResponse({"detail": "Blocked host."}, status_code=403)
     if request.method == "POST" and request.headers.get("sec-fetch-site") not in (
         None,
         "same-origin",
     ):
         return JSONResponse({"detail": "Cross-site uploads are blocked."}, status_code=403)
+    if request.method in ("POST", "PUT", "PATCH", "DELETE") and _rate_limited(_client_key(request)):
+        return JSONResponse(
+            {"detail": "Çok fazla istek; lütfen kısa süre sonra tekrar deneyin."},
+            status_code=429,
+            headers={"Retry-After": "60"},
+        )
     response = await call_next(request)
     response.headers["Cache-Control"] = "no-store"
     response.headers["Content-Security-Policy"] = (
@@ -90,7 +177,8 @@ def health() -> dict:
     return {
         "status": "ok",
         "version": __version__,
-        "ner_available": ner.available(),
+        # Model dosyası diskte mi (hafif); ONNX/OCR oturumları health çağrısında yüklenmez.
+        "ner_available": ner.present(),
         "ocr_available": ocr.available(),
         "ocr_engine": ocr._preferred_engine(),
         "offline": True,
@@ -119,9 +207,13 @@ def api_presets() -> dict:
 
 def _system_status_payload() -> dict:
     status = get_integration_status()
-    is_desktop = (_SERVER_HANDLE is not None) or (os.environ.get("MASK_DATA_DESKTOP_MODE") == "1")
-    status["can_shutdown"] = _SERVER_HANDLE is not None
+    server_mode = _server_mode()
+    is_desktop = (not server_mode) and (
+        (_SERVER_HANDLE is not None) or (os.environ.get("MASK_DATA_DESKTOP_MODE") == "1")
+    )
+    status["can_shutdown"] = _SERVER_HANDLE is not None and not server_mode
     status["desktop_mode"] = is_desktop
+    status["server_mode"] = server_mode
     return status
 
 
@@ -173,6 +265,29 @@ def _find_installer(root: Path, ext: str, default_filename: str) -> Path | None:
     return matches[0] if matches else None
 
 
+_HASH_CACHE: dict[tuple[str, int, int], str] = {}
+_HASH_LOCK = threading.Lock()
+
+
+def _cached_sha256(path: Path) -> str:
+    """Büyük kurulum dosyalarını her istekte yeniden hash'lememek için (mtime,boyut) anahtarlı önbellek."""
+    try:
+        stat = path.stat()
+    except OSError:
+        return ""
+    key = (str(path), int(stat.st_mtime), int(stat.st_size))
+    with _HASH_LOCK:
+        cached = _HASH_CACHE.get(key)
+    if cached is not None:
+        return cached
+    digest = sha256_file(path)
+    with _HASH_LOCK:
+        if len(_HASH_CACHE) > 64:
+            _HASH_CACHE.clear()
+        _HASH_CACHE[key] = digest
+    return digest
+
+
 @app.get("/api/downloads")
 def api_downloads() -> dict:
     root = _downloads_root()
@@ -190,7 +305,7 @@ def api_downloads() -> dict:
                     "filename": found.name,
                     "available": True,
                     "size_bytes": found.stat().st_size,
-                    "sha256": sha256_file(found),
+                    "sha256": _cached_sha256(found),
                     "download_url": f"/downloads/{found.name}",
                     "install_hint": entry["install_hint"],
                 }
@@ -240,6 +355,7 @@ def api_system_status() -> dict:
 
 @app.post("/api/system/context-menu/install")
 def api_system_context_install() -> dict:
+    _require_local_only()
     try:
         result = install_context_menu()
     except Exception as error:  # noqa: BLE001
@@ -250,6 +366,7 @@ def api_system_context_install() -> dict:
 
 @app.post("/api/system/context-menu/uninstall")
 def api_system_context_uninstall() -> dict:
+    _require_local_only()
     try:
         result = uninstall_context_menu()
     except Exception as error:  # noqa: BLE001
@@ -260,6 +377,7 @@ def api_system_context_uninstall() -> dict:
 
 @app.post("/api/system/shortcut/install")
 def api_system_shortcut_install() -> dict:
+    _require_local_only()
     try:
         result = install_app_shortcut()
     except Exception as error:  # noqa: BLE001
@@ -270,6 +388,7 @@ def api_system_shortcut_install() -> dict:
 
 @app.post("/api/system/shortcut/uninstall")
 def api_system_shortcut_uninstall() -> dict:
+    _require_local_only()
     try:
         result = uninstall_app_shortcut()
     except Exception as error:  # noqa: BLE001
@@ -280,6 +399,7 @@ def api_system_shortcut_uninstall() -> dict:
 
 @app.post("/api/system/shutdown")
 def api_system_shutdown() -> dict:
+    _require_local_only()
     if _SERVER_HANDLE is None:
         return {
             "shutting_down": False,
@@ -334,6 +454,11 @@ def _consent_root() -> Path:
     return Path.home() / ".mask-data" / "training-consent"
 
 
+def _consent_enabled() -> bool:
+    """Herkese açık sunucuda varsayılan KAPALI; yalnızca bilinçli açılırsa rıza verisi saklanır."""
+    return os.environ.get("MASK_DATA_TRAINING_CONSENT_ENABLED") == "1"
+
+
 def _save_training_consent(
     file_path: Path,
     extension: str,
@@ -361,6 +486,17 @@ def _save_training_consent(
         encoding="utf-8",
     )
     return consent_id
+
+
+@contextmanager
+def _job_slot():
+    """Eşzamanlı ağır işlemi sınırlar; kapasite dolunca 503 döner (tek makinede DoS koruması)."""
+    if not _JOB_SLOTS.acquire(blocking=False):
+        raise HTTPException(503, "Sunucu şu anda meşgul; lütfen kısa süre sonra tekrar deneyin.")
+    try:
+        yield
+    finally:
+        _JOB_SLOTS.release()
 
 
 def _invoke_masker(masker, source: Path, output: Path, policy):
@@ -402,12 +538,13 @@ async def mask(
             while chunk := await file.read(1024 * 1024):
                 size += len(chunk)
                 if size > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "Dosya 50 MB sınırını aşıyor.")
+                    raise HTTPException(413, f"Dosya {MAX_UPLOAD_BYTES // (1024 * 1024)} MB sınırını aşıyor.")
                 destination.write(chunk)
         if size == 0:
             raise HTTPException(400, "Boş olmayan bir belge seçin.")
         _validate_signature(source, extension)
-        result = await run_in_threadpool(_invoke_masker, fmt.masker, source, output, policy)
+        with _job_slot():
+            result = await run_in_threadpool(_invoke_masker, fmt.masker, source, output, policy)
     except HTTPException:
         temporary.cleanup()
         raise
@@ -451,7 +588,7 @@ async def mask(
     )
 
     consent_id = ""
-    if training_consent:
+    if training_consent and _consent_enabled():
         consent_id = _save_training_consent(output, extension, preset=policy.preset, channel="web_single")
 
     counts = base64.urlsafe_b64encode(
@@ -521,7 +658,7 @@ async def api_mask_batch(
                     while chunk := await upload.read(1024 * 1024):
                         size += len(chunk)
                         if size > MAX_UPLOAD_BYTES:
-                            raise HTTPException(413, f"{idx}. dosya 50 MB sınırını aşıyor.")
+                            raise HTTPException(413, f"{idx}. dosya {MAX_UPLOAD_BYTES // (1024 * 1024)} MB sınırını aşıyor.")
                         dst.write(chunk)
                 if size == 0:
                     skipped_errors.append({"index": idx, "status": "error", "error": "Boş dosya."})
@@ -536,7 +673,8 @@ async def api_mask_batch(
             raise HTTPException(422, "İşlenebilir geçerli belge bulunamadı.")
 
         workers = max(1, min(4, len(saved_sources), (os.cpu_count() or 2) // 2))
-        results = await run_in_threadpool(mask_many, saved_sources, out_dir, None, workers, policy)
+        with _job_slot():
+            results = await run_in_threadpool(mask_many, saved_sources, out_dir, None, workers, policy)
 
         total_redacted = 0
         succeeded = 0
@@ -599,7 +737,7 @@ async def api_mask_batch(
         raise HTTPException(500, describe(error)) from error
 
     consent_id = ""
-    if training_consent and succeeded > 0:
+    if training_consent and succeeded > 0 and _consent_enabled():
         consent_id = _save_training_consent(zip_path, ".zip", preset=policy.preset, channel="web_batch")
 
     summary_b64 = base64.urlsafe_b64encode(
@@ -662,19 +800,20 @@ async def api_inspect(
             while chunk := await file.read(1024 * 1024):
                 size += len(chunk)
                 if size > MAX_UPLOAD_BYTES:
-                    raise HTTPException(413, "Dosya 50 MB sınırını aşıyor.")
+                    raise HTTPException(413, f"Dosya {MAX_UPLOAD_BYTES // (1024 * 1024)} MB sınırını aşıyor.")
                 destination.write(chunk)
         if size == 0:
             raise HTTPException(400, "Boş olmayan bir belge seçin.")
         _validate_signature(source, extension)
-        session = await run_in_threadpool(
-            inspect_file,
-            source,
-            extension,
-            temporary,
-            policy=policy,
-            auto_detect=auto_detect,
-        )
+        with _job_slot():
+            session = await run_in_threadpool(
+                inspect_file,
+                source,
+                extension,
+                temporary,
+                policy=policy,
+                auto_detect=auto_detect,
+            )
     except HTTPException:
         temporary.cleanup()
         raise
@@ -718,13 +857,14 @@ async def api_apply(payload: ApplyRequest):
     started = time.perf_counter()
     fmt = FORMATS[session.extension]
     try:
-        output, result = await run_in_threadpool(
-            apply_session,
-            session,
-            set(payload.approved_ids),
-            [box.model_dump() for box in payload.manual_boxes],
-            stamp_labels=payload.stamp_labels,
-        )
+        with _job_slot():
+            output, result = await run_in_threadpool(
+                apply_session,
+                session,
+                set(payload.approved_ids),
+                [box.model_dump() for box in payload.manual_boxes],
+                stamp_labels=payload.stamp_labels,
+            )
     except (MaskingError, OSError, ValueError, KeyError) as error:
         session.cleanup()
         raise HTTPException(422, str(error)) from error
@@ -746,7 +886,7 @@ async def api_apply(payload: ApplyRequest):
     )
 
     consent_id = ""
-    if payload.training_consent:
+    if payload.training_consent and _consent_enabled():
         consent_id = _save_training_consent(
             output,
             session.extension,
@@ -811,4 +951,6 @@ def session_cancel(session_id: str) -> dict[str, bool | str]:
 
 def main() -> None:
     configure_logging()
-    uvicorn.run(app, host="127.0.0.1", port=8000, access_log=False, log_level="warning")
+    host = os.environ.get("MASK_DATA_HOST", "127.0.0.1")
+    port = _env_int("MASK_DATA_PORT", 8000)
+    uvicorn.run(app, host=host, port=port, access_log=False, log_level="warning")

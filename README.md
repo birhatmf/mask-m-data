@@ -1,75 +1,80 @@
-# Mask Data (v1.0.0)
+# Mask Data — Türkiye'ye özel, tamamen çevrimdışı KVKK / PHI belge maskeleme
 
-PDF, Excel, Word, görüntü ve metin belgelerindeki kişisel verileri (KVKK / PHI) **tamamen çevrimdışı** ve **buluta çıkmadan** kalıcı olarak maskeleyen kurumsal belge güvenliği uygulaması.
+[![Tests](https://github.com/birhatmf/mask-m-data/actions/workflows/test.yml/badge.svg)](https://github.com/birhatmf/mask-m-data/actions/workflows/test.yml)
+[![Lisans: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](#lisans)
+[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
+[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](#i̇ndirme)
 
-PyTorch veya GPU gerektirmez; CPU üzerinde yerel **ModernBERT-TR-PII-NER (INT8 ONNX)**, **RapidOCR (ONNX)** ve deterministik kurumsal kural motorunu birleştirir.
+> **Proje deposu:** <https://github.com/birhatmf/mask-m-data> · **Tanıtım & indirme:** <https://maskingmydata.com>
+
+PDF, Excel, Word, görüntü ve metin belgelerindeki kişisel verileri (KVKK / PHI) **tamamen çevrimdışı**, **buluta çıkmadan** ve **kalıcı** olarak maskeleyen kurumsal belge güvenliği uygulaması.
+
+PyTorch veya GPU gerektirmez. CPU üzerinde yerel **ModernBERT-TR-PII-NER (INT8 ONNX)**, **RapidOCR (PP-OCRv5 Latin)** ve deterministik kurumsal kural + checksum motorunu birleştirir.
 
 ---
 
-## Yazılımcı Olmayanlar İçin 2 Adımda Kullanım
+## Neden Mask Data?
 
-### 1. Uygulamayı Başlatma (Terminal Gerekmez)
-Kurulum yapıldıktan sonra **Masaüstü** veya **Uygulamalar / Başlat Menüsü** üzerinden **Mask Data** simgesine çift tıklayın.
-Uygulama arka planda yerel sunucuyu otomatik açar ve adres çubuksuz bağımsız bir masaüstü penceresinde başlar.
+Hastane epikrizleri, e-Nabız tahlil çıktıları, sigorta hasar dosyaları ve İK belgeleri dış paylaşım için kişisel verilerden arındırılmalı. Bulut tabanlı maskeleme araçları belgeyi dışarıya gönderir; Mask Data **hiçbir ağ çağrısı yapmaz** — dosyalar yalnızca kendi bilgisayarınızda (veya kendi sunucunuzda) işlenir.
 
-*(İlk kez kurulum yapıyorsanız tek seferlik komut:)*
+| | Bulut araçları | **Mask Data** |
+|---|---|---|
+| Belge nerede işlenir | Üçüncü taraf sunucu | **Sizin cihazınız** |
+| Ağ erişimi | Zorunlu | **Sıfır (çevrimdışı)** |
+| Türkçe KVKK alanları | Genelde zayıf | **25 sınıf NER + checksum** |
+| Klinik içerik koruması | Genelde yok | **Veto + bağlam kalibrasyonu** |
+| Maliyet / eklenti | Abonelik | **Ücretsiz, açık kaynak** |
+
+---
+
+## Öne çıkanlar
+
+- **5 kurumsal politika profili:** `medical`, `medical_provizyon`, `insurance_auto`, `strict_kvkk`, `pseudonymize`.
+- **8 belge ailesi:** PDF (dijital + taranmış), XLSX/XLSM/XLS, DOCX, JPG/PNG/TIFF/BMP/WebP, TXT/MD/CSV/TSV/JSON/HTML/XML/RTF.
+- **Doğrulanmış çıktı:** Her maskeleme sonrası çıktı yeniden taranır; kalan PII ya da barkod varsa **dosya silinir** ve hata döner (güvenli olmayan çıktı asla yazılmaz).
+- **Klinik koruma:** Tanı, ilaç, doz, tahlil, eponimler ("Behçet", "Parkinson") ve ICD-10 kodları yanlışlıkla maskelenmez.
+- **KVKK denetim günlüğü:** Ham PII içermez; yalnızca SHA-256 özet, tarih, profil ve kategori sayıları (`~/.mask-data/audit/audit.jsonl`).
+- **3 giriş yolu:** Masaüstü uygulaması (kısayol + sağ tık), web arayüzü (yerel), CLI.
+
+---
+
+## Hızlı başlangıç
+
+### Son kullanıcı (terminal gerekmez)
+1. İşletim sisteminize uygun paketi [maskingmydata.com](https://maskingmydata.com) adresinden indirin.
+2. Kurun ve **Mask Data** simgesine tıklayın — özel bir pencerede açılır (tarayıcı adresi gerekmez).
+3. Belgenizi bırakın; **Kurulum & Sağ Tık** sekmesinden sağ tık menüsünü de tek tıkla kurun.
+
+### Geliştirici / IT kurulumu
+
 ```bash
-.venv/bin/mask-data-app --install-integration
-```
-
-### 2. Web Arayüzünden Tek Tıkla Sağ Tık Kurulumu
-Uygulama içindeki **Kurulum & Sağ Tık** sekmesine geçin:
-- İşletim sisteminiz (**Linux / Windows / macOS**) otomatik algılanır.
-- **Sağ Tık Menüsünü Otomatik Kur** düğmesine tıklayın — herhangi bir PDF, Excel, Word veya görsele sağ tıklayıp **"Mask Data ile filtrele"** seçtiğinizde arayüz açılmadan dosyanın yanına `masked-...` kopyası üretilir.
-- **Uygulama Kısayolunu Oluştur** düğmesiyle Masaüstü & Uygulamalar Menüsü kısayolunu tek tıkla kurup kaldırabilirsiniz.
-
----
-
-## 3 Çalışma Modu (Calcite Arayüzü)
-
-1. **Otomatik & Toplu Filtrele**
-   - Tekli veya **çoklu PDF / Office / görüntü (50 dosyaya kadar)** paralel maskeleme ve `rapor.json` içeren tek ZIP indirimi.
-   - **5 Kurumsal Politika Profili:**
-     - `medical` — Klinik / Hastane Raporu (tanı ve tahlil korunur)
-     - `medical_provizyon` — Sağlık Sigortası Provizyon (hastane/hekim ve tanı korunur, hasta kimliği kalkar)
-     - `insurance_auto` — Kasko / Trafik Hasar (plaka, şasi/VIN, poliçe/hasar no, kredi kartı, VKN dahil)
-     - `strict_kvkk` — Tam KVKK Anonimleştirme (tüm tarihler dahil azami gizlilik)
-     - `pseudonymize` — Takma Adlandırma (`[PERSON_1]`, `[TCKN_1]` deterministik eşleme)
-   - İsteğe bağlı **Allowlist / Denylist**, **parola korumalı PDF** açma, siyah kutuya **`[TCKN]` / `[PERSON]` etiket damgalama** ve etkileşimli **Ön İncele & Onayla** ekranı.
-2. **Manuel Stüdyo & Etiketle (Tamamen Bağımsız)**
-   - Otomatik yapay zekâ ve OCR motorundan **%100 bağımsız** çalışır.
-   - Belgeniz anında temiz tuvalde açılır; yalnızca sizin çizdiğiniz ve etiketlediğiniz bölgeler kalıcı olarak karartılır (`Ctrl+Z` geri al, yakınlaştırma, özel kutu damgası, `manuel-etiketler.json` dışa aktarma).
-3. **Kurulum & Sağ Tık + KVKK Denetim Günlüğü**
-   - İşletim sistemine özel tek tıkla sağ tık & kısayol yönetimi.
-   - **Ham PII içermeyen KVKK Denetim Günlüğü** (`~/.mask-data/audit/audit.jsonl`): yalnızca SHA-256 belge özeti, tarih, kanal, profil ve kategori sayıları tutulur; tek tıkla **Denetim CSV** raporu indirilebilir.
-
----
-
-## Geliştirici & IT Kurulumu
-
-```bash
+git clone https://github.com/birhatmf/mask-m-data.git
+cd mask-m-data
 python -m venv .venv
 .venv/bin/pip install -e '.[ocr,ai,office,dev]'
 
-# Yerel Türkçe PII NER ONNX modelini indir (~144 MB, Apache-2.0)
+# Yerel Türkçe PII NER ONNX modelini indir (SHA-256 doğrulamalı, ~144 MB, Apache-2.0)
 .venv/bin/python scripts/prepare_models.py --ner modernbert
 
-# Uygulamayı terminalsiz pencere olarak aç
-.venv/bin/mask-data-app
+# Raporda "anlaşılır" bir başlangıç için OCR ağırlıkları (ilk çalıştırmada indirilir)
+.venv/bin/python scripts/prepare_models.py --ocr
+
+.venv/bin/mask-data-app          # terminalsiz masaüstü pencere
+# veya
+.venv/bin/mask-data rapor.pdf --preset medical --report rapor.report.json
 ```
 
-### Taşınabilir Paket Üretme (Windows / Linux / macOS)
+---
 
-```bash
-.venv/bin/pip install -e '.[build]'
+## Üç çalışma modu
 
-# ModernBERT ONNX modeli dahil %100 çevrimdışı taşınabilir paket:
-.venv/bin/python scripts/build_portable.py --with-models
-```
+1. **Otomatik & Toplu Filtrele** — Tekli/çoklu (50 dosyaya kadar) PDF, Office, görüntü ve metin; `rapor.json` ile ZIP indirimi. İsteğe bağlı Allowlist/Denylist, parola korumalı PDF, etiket damgalama ve **Ön İncele & Onayla** ekranı.
+2. **Manuel Stüdyo & Etiketle** — Yapay zekâdan %100 bağımsız; yalnızca çizdiğiniz bölgeler karartılır (`Ctrl+Z`, yakınlaştırma, özel etiket, JSON dışa aktarma).
+3. **Kurulum & Sağ Tık + KVKK Denetim Günlüğü** — İşletim sistemine özel sağ tık ve kısayol yönetimi; tek tıkla **Denetim CSV** raporu.
 
-Çıktı `dist/MaskData/` klasöründe (macOS'ta `dist/Mask Data.app`) oluşur ve içinde `MaskData-Baslat` ile `MaskData-SagTik-Kur` yardımcı kısayolları hazır gelir.
+---
 
-### Komut Satırı (CLI)
+## Komut satırı (CLI)
 
 ```bash
 .venv/bin/mask-data rapor.pdf --preset medical --report rapor.report.json
@@ -77,16 +82,71 @@ python -m venv .venv
 .venv/bin/mask-data liste.xlsx -o liste.masked.xlsx
 ```
 
+| Profil | Amaç |
+|---|---|
+| `medical` *(varsayılan)* | Klinik/hastane raporu — tanı ve tahlil korunur |
+| `medical_provizyon` | Sağlık provizyonu — kurum ve hekim korunur, hasta kimliği kalkar |
+| `insurance_auto` | Kasko/trafik hasar — plaka, VIN, poliçe/hasar no, kart, VKN dahil |
+| `strict_kvkk` | Tam dış paylaşım — tüm tarihler dahil azami gizlilik |
+| `pseudonymize` | Tutarlı HMAC takma ad (`[PERSON_9f2a1c]`) |
+
+---
+
+## Projeyi denemek (kaynaktan)
+
+Depo herkese açık. Tarayıcıdan denemek isterseniz:
+
+```bash
+git clone https://github.com/birhatmf/mask-m-data.git
+cd mask-m-data
+python -m venv .venv && .venv/bin/pip install -e '.[ocr,ai,office]'
+.venv/bin/python scripts/prepare_models.py --ner modernbert
+.venv/bin/mask-data-web        # http://127.0.0.1:8000
+```
+
+Katkı sağlamak için `main`'e PR açın; testler `.venv/bin/python -m unittest discover -s tests -v` ile koşar (CI: `test.yml`).
+
+> **Not:** Genel amaçlı public bir maskeleme servisi sunulmuyor; ürün yerel/çevrimdışı çalışacak şekilde tasarlandı. [maskingmydata.com](https://maskingmydata.com) yalnızca tanıtım ve kurulum paketlerini barındırır.
+
+---
+
+## Taşınabilir Paket Üretme
+
+```bash
+.venv/bin/pip install -e '.[build]'
+.venv/bin/python scripts/prepare_models.py --ner modernbert --out models
+.venv/bin/python scripts/prepare_models.py --ocr --out models
+.venv/bin/python scripts/build_portable.py      # dist/MaskData (veya dist/Mask Data.app)
+```
+
+Çıktı `dist/` altında; içinde `MaskData-Baslat` ve `MaskData-SagTik-Kur` yardımcı kısayolları hazır gelir. Modeller `models/` dizininden otomatik gömülür.
+
 ---
 
 ## Güvenlik & Gizlilik Sınırları
 
-- Çalışma zamanında **sıfır dış ağ erişimi**; web arayüzü sıkı `Content-Security-Policy: default-src 'self'` ve `same-origin` korumasıyla yalnızca `127.0.0.1` üzerinde çalışır.
-- Taranmış PDF'lerdeki hizasız gizli OCR metin katmanları (`3 Tr` sandwich PDF) kalıcı olarak temizlenir ve redaksiyon sonrası çıktı doğrulanır.
-- Denetim günlüğü (`~/.mask-data/audit/audit.jsonl`) ve hata günlüğü (`~/.mask-data/logs/mask-data.log`) **hiçbir zaman belge içeriğini, hasta adını veya ham kişisel verileri yazmaz**.
+- Çalışma zamanında **sıfır dış ağ erişimi**; yerel web arayüzü sıkı `Content-Security-Policy: default-src 'self'` ve `same-origin` korumasıyla yalnızca `127.0.0.1` üzerinde çalışır.
+- **DNS-rebinding savunması:** Host başlığı yerel adlarla sınırlandırılır (`MASK_DATA_ALLOWED_HOSTS`).
+- **Model tedarik zinciri:** `scripts/prepare_models.py` indirilen ONNX ağırlığını bilinen SHA-256 özetiyle doğrular (`MASK_DATA_MODEL_PINS` ile sabitlenebilir).
+- **Taranmış/bozuk PDF'ler:** Hizasız gizli OCR katmanları (`3 Tr` sandwich PDF) kalıcı olarak temizlenir; redaksiyon sonrası çıktı doğrulanır.
+- Denetim ve hata günlükleri **hiçbir zaman belge içeriğini, hasta adını veya ham kişisel verileri yazmaz**.
+
+---
 
 ## Test
 
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
 ```
+
+CI `.github/workflows/test.yml` üzerinde Python 3.10 & 3.12 matrisiyle, Tesseract (tur/eng) ve NER modeliyle koşar.
+
+---
+
+## Lisans
+
+Kaynak kod Apache-2.0 altında lisanslanmıştır. Kullanılan modeller:
+- **ModernBERT-TR-PII-NER** — `ytu-ce-cosmos/modernbert-tr-pii-ner`, Apache-2.0.
+- **RapidOCR** (PP-OCRv5 Latin) — Apache-2.0.
+
+> **KVKK uyarısı:** Bu araç, veri minimizasyonuna yardımcı olur. Kişisel veri işleyen kuruluşlar olarak aydınlatma, açık rıza, saklama-imha ve VERBİS yükümlülükleri kullanıcıya aittir.

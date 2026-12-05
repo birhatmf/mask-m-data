@@ -4,12 +4,29 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import xlrd
-import xlwt
-
 from .core import Finding, MaskPolicy, MaskingError, detect, label_kind, mask_text, repeat_findings, report
 
 _NO_NER_POLICY = MaskPolicy(use_ner=False)
+
+# xlrd/xlwt yalnızca eski .xls biçimi için gerekir ve `[office]` ekstrasında gelir.
+# Temel kurulumda bunlar yoksa diğer biçimler çalışmaya devam etmeli; bu yüzden tembel yükleme.
+xlrd = None
+xlwt = None
+
+
+def _ensure_xlrd():
+    global xlrd, xlwt
+    if xlrd is not None and xlwt is not None:
+        return xlrd, xlwt
+    try:
+        import xlrd as _xlrd
+        import xlwt as _xlwt
+    except ImportError as exc:  # pragma: no cover - temel kurulumda .xls yolu kapalı
+        raise MaskingError(
+            "Eski .xls biçimini maskelemek için xlrd/xlwt gerekir: pip install -e '.[office]'"
+        ) from exc
+    xlrd, xlwt = _xlrd, _xlwt
+    return xlrd, xlwt
 
 
 def _as_text(cell: xlrd.sheet.Cell, book: xlrd.book.Book) -> str:
@@ -42,6 +59,7 @@ def _neighbour_label_kind(rows: list[list], masked: list[list[bool]], row: int, 
 
 
 def mask_xls(source: Path, output: Path, policy: MaskPolicy | None = None) -> dict[str, object]:
+    _ensure_xlrd()
     active_policy = policy or MaskPolicy()
     source, output = source.resolve(), output.resolve()
     if source == output:

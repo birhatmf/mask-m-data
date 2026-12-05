@@ -180,6 +180,20 @@ class MaskDataTests(unittest.TestCase):
             self.assertTrue(response.content.startswith(b"%PDF-"))
             self.assertNotIn("hasta-adi", response.headers["content-disposition"])
 
+    def test_dns_rebinding_host_is_blocked(self) -> None:
+        import os
+        from unittest import mock
+
+        with TestClient(app) as client:
+            blocked = client.get("/", headers={"host": "evil.example.com"})
+            self.assertEqual(blocked.status_code, 403)
+            localhost = client.get("/", headers={"host": "localhost:8765"})
+            self.assertEqual(localhost.status_code, 200)
+
+            with mock.patch.dict(os.environ, {"MASK_DATA_ALLOWED_HOSTS": "intranet.local"}):
+                allowed = client.get("/", headers={"host": "intranet.local:8765"})
+                self.assertEqual(allowed.status_code, 200)
+
 
 if __name__ == "__main__":
     unittest.main()

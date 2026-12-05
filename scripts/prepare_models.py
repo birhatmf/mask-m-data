@@ -15,7 +15,9 @@ uygulamanın kendisi çalışma zamanında asla ağa bağlanmaz.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
+import os
 import shutil
 import urllib.request
 from pathlib import Path
@@ -29,6 +31,34 @@ MODERNBERT_FILES = (
     ("config.json", "config.json"),
 )
 
+# Tedarik zinciri bütünlüğü: bilinen dosyaların beklenen SHA-256 özetleri.
+# İndirme sonrası eşleşmezse dosya reddedilir (offline güvenlik ürününde model bozulması/enjeksiyonu engellenir).
+# `MASK_DATA_MODEL_PINS` ortam değişkeni ile ek pin/override verilebilir ("dosya=sha256,...").
+EXPECTED_SHA256 = {
+    "ytu-ce-cosmos/modernbert-tr-pii-ner:onnx/model_quantized.onnx": (
+        "a4ed8f998ae00d9fa7bcbec76b59556eb3343b7d8275eb8a639544a362465829"
+    ),
+}
+
+
+def _expected_digest(repo_id: str, remote_name: str) -> str | None:
+    key = f"{repo_id}:{remote_name}"
+    override = os.environ.get("MASK_DATA_MODEL_PINS", "")
+    for pair in override.split(","):
+        if "=" in pair:
+            name, digest = pair.split("=", 1)
+            if name.strip() == key:
+                return digest.strip().lower()
+    return EXPECTED_SHA256.get(key)
+
+
+def _sha256(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
 AKDENIZ_REPO = "https://huggingface.co/akdeniz27/bert-base-turkish-cased-ner-quantized/resolve/main"
 AKDENIZ_FILES = (
     ("model_quantized.onnx", "model_quantized.onnx"),
@@ -37,13 +67,24 @@ AKDENIZ_FILES = (
 )
 
 
-def _download(url: str, target: Path) -> None:
+def _download(url: str, target: Path, *, repo_id: str = "", remote_name: str = "") -> None:
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_suffix(target.suffix + ".part")
     print(f"İndiriliyor: {url} -> {target}")
     req = urllib.request.Request(url, headers={"User-Agent": "mask-data-model-prep/1.0"})
     with urllib.request.urlopen(req, timeout=240) as response, tmp.open("wb") as out:
         shutil.copyfileobj(response, out)
+    expected = _expected_digest(repo_id, remote_name) if repo_id and remote_name else None
+    if expected:
+        actual = _sha256(tmp)
+        if actual != expected:
+            tmp.unlink(missing_ok=True)
+            raise SystemExit(
+                f"HATA: {target.name} SHA-256 doğrulaması başarısız.\n"
+                f"  beklenen: {expected}\n  gerçek  : {actual}\n"
+                "Model dosyası reddedildi (tedarik zinciri bütünlüğü)."
+            )
+        print(f"  SHA-256 doğrulandı: {actual[:16]}…")
     tmp.replace(target)
     size_mb = target.stat().st_size / (1024 * 1024)
     print(f"Tamamlandı: {target.name} ({size_mb:.1f} MB)")
@@ -70,7 +111,12 @@ def prepare_ner_modernbert(out_dir: Path, force: bool = False) -> Path:
     for remote_name, local_name in MODERNBERT_FILES:
         dest = ner_dir / local_name
         if force or not dest.is_file():
-            _download(f"{MODERNBERT_REPO}/{remote_name}", dest)
+            _download(
+                f"{MODERNBERT_REPO}/{remote_name}",
+                dest,
+                repo_id="ytu-ce-cosmos/modernbert-tr-pii-ner",
+                remote_name=remote_name,
+            )
         else:
             print(f"Mevcut, atlanıyor: {dest}")
     cfg = json.loads((ner_dir / "config.json").read_text(encoding="utf-8"))
@@ -88,7 +134,12 @@ def prepare_ner_quantized(out_dir: Path, force: bool = False) -> Path:
     for remote_name, local_name in AKDENIZ_FILES:
         dest = ner_dir / local_name
         if force or not dest.is_file():
-            _download(f"{AKDENIZ_REPO}/{remote_name}", dest)
+            _download(
+                f"{AKDENIZ_REPO}/{remote_name}",
+                dest,
+                repo_id="akdeniz27/bert-base-turkish-cased-ner-quantized",
+                remote_name=remote_name,
+            )
         else:
             print(f"Mevcut, atlanıyor: {dest}")
     cfg = json.loads((ner_dir / "config.json").read_text(encoding="utf-8"))

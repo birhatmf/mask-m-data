@@ -1,0 +1,244 @@
+<!doctype html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="light">
+<title>Mask Data — KVKK / PHI belge maskeleme (tamamen çevrimdışı)</title>
+<meta name="description" content="PDF, Excel, Word, görüntü ve metin belgelerindeki kişisel verileri buluta çıkmadan, kendi bilgisayarınızda kalıcı olarak maskeleyen açık kaynak uygulama.">
+<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+<meta property="og:title" content="Mask Data — KVKK / PHI belge maskeleme (tamamen çevrimdışı)">
+<meta property="og:description" content="PDF, Excel, Word, görüntü ve metin belgelerindeki kişisel verileri buluta çıkmadan, kendi bilgisayarınızda kalıcı olarak maskeleyen açık kaynak uygulama.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://maskingmydata.com/">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<a class="skip" href="#indirme">İçeriğe geç</a>
+
+<header class="site-header">
+  <div class="wrap">
+    <a class="brand" href="/" aria-label="Mask Data ana sayfa">
+      <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span></span>
+      <span class="brand-copy"><strong>MASK DATA</strong><small>KVKK belge güvenliği</small></span>
+    </a>
+    <nav class="nav" aria-label="Ana menü">
+      <a href="#ozellikler">Özellikler</a>
+      <a href="#nasil">Nasıl çalışır</a>
+      <a href="#indirme">İndir</a>
+      <a href="/architecture">Mimari</a>
+      <a class="btn-repo" href="https://github.com/birhatmf/mask-m-data" target="_blank" rel="noopener">
+        <svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.08-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8Z"/></svg>
+        GitHub
+      </a>
+    </nav>
+  </div>
+</header>
+
+<main>
+  <!-- HERO -->
+  <section class="hero">
+    <div class="wrap hero-grid">
+      <div>
+        <span class="eyebrow"><span class="dot"></span> %100 çevrimdışı · Bulut yok</span>
+        <h1>Kişisel veriyi çıkar.<br><span class="hl">Belgeyi koru.</span></h1>
+        <p class="lede">Türkçe hastane epikrizleri, tahliller, sigorta hasar dosyaları ve İK belgelerindeki KVKK/PHI verilerini <strong>kendi cihazınızda</strong> kalıcı olarak maskeleyen açık kaynak uygulama. Dosyalar hiçbir sunucuya gitmez.</p>
+        <div class="hero-cta">
+          <a class="btn btn-primary" href="#indirme">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
+            Uygulamayı indir
+          </a>
+          <a class="btn btn-ghost" href="https://github.com/birhatmf/mask-m-data" target="_blank" rel="noopener">
+            <svg viewBox="0 0 16 16" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.08-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8Z"/></svg>
+            Kaynak kodu
+          </a>
+        </div>
+      </div>
+      <div class="hero-art" aria-hidden="true">
+        <div class="doc-mock">
+          <div class="line w40"></div>
+          <div class="redacted" data-label="[PERSON]"></div>
+          <div class="line"></div>
+          <div class="line w60"></div>
+          <div class="redacted" data-label="[TCKN]"></div>
+          <div class="line"></div>
+          <div class="line w40"></div>
+          <div class="line w60"></div>
+        </div>
+        <span class="doc-chip"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="m5 12 5 5L20 7"/></svg> Kimlik kaldırıldı · Klinik korundu</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- PROOF -->
+  <section class="proof" aria-label="Kısa özet">
+    <div class="wrap">
+      <div class="stat"><strong>8</strong><span>belge türü (PDF, Excel, Word, görüntü, metin…)</span></div>
+      <div class="stat"><strong>25</strong><span>sınıf Türkçe KVKK PII tespiti</span></div>
+      <div class="stat"><strong>0</strong><span>ağ çağrısı · tamamen çevrimdışı</span></div>
+      <div class="stat"><strong>3</strong><span>platform · Windows, macOS, Linux</span></div>
+    </div>
+  </section>
+
+  <!-- ÖZELLİKLER -->
+  <section class="section" id="ozellikler">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Neden Mask Data?</h2>
+        <p>Bulut tabanlı araçlar belgeyi dışarıya gönderir. Mask Data hiçbir ağ çağrısı yapmaz; dosya yalnızca sizin makinenizde işlenir ve doğrulanır.</p>
+      </div>
+      <div class="features">
+        <article class="feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3 4 7v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"/></svg></span>
+          <h3>Tam çevrimdışı</h3>
+          <p>Çalışma zamanında sıfır dış ağ erişimi. Belgeleriniz üçüncü taraf bulutlara veya yapay zekâ API'lerine gitmez.</p>
+        </article>
+        <article class="feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v9M6.3 6.3a8 8 0 1 0 11.4 0"/></svg></span>
+          <h3>Doğrulanmış redaksiyon</h3>
+          <p>Her çıktı yeniden taranır; kalan PII ya da barkod varsa dosya silinir. Güvenli olmayan çıktı asla yazılmaz.</p>
+        </article>
+        <article class="feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 6h16M4 12h10M4 18h7M15 15l2 2 4-4"/></svg></span>
+          <h3>Türkçe'ye özel</h3>
+          <p>ModernBERT-TR PII modeli + TCKN/IBAN/VKN doğrulama basamakları. Türkçe çekim ekleri (Ahmet'e, Yılmaz'ın) dahil yayılım.</p>
+        </article>
+        <article class="feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M20 7 9 18l-5-5 11-11z"/></svg></span>
+          <h3>Klinik içerik korunur</h3>
+          <p>Tanı, ilaç, doz, tahlil, eponimler ("Behçet", "Parkinson") ve ICD-10 kodları yanlışlıkla maskelenmez.</p>
+        </article>
+        <article class="feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 12h6m-3-3v6M4 4h16v16H4z"/></svg></span>
+          <h3>5 kurumsal profil</h3>
+          <p>Klinik rapor, sağlık provizyonu, oto hasar, tam KVKK ve tutarlı HMAC takma adlandırma.</p>
+        </article>
+        <article class="feature">
+          <span class="ic"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 18v2h16v-2"/></svg></span>
+          <h3>Kolay kurulum</h3>
+          <p>Terminalsiz masaüstü penceresi ve tek tıkla "sağ tık menüsü" entegrasyonu. Terminal bilgisi gerekmez.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  <!-- NASIL ÇALIŞIR -->
+  <section class="section" id="nasil" style="background:var(--warm);border-top:1px solid var(--line);border-bottom:1px solid var(--line)">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>Üç adımda kullanın</h2>
+        <p>Kurulumdan sonra hiçbir komut yazmanız gerekmez.</p>
+      </div>
+      <div class="start-grid">
+        <ol class="steps">
+          <li><span class="n">1</span><span class="t"><strong>İndir & kur</strong><span>İşletim sisteminize uygun paketi indirin, çift tıklayarak kurun.</span></span></li>
+          <li><span class="n">2</span><span class="t"><strong>Uygulamayı aç</strong><span>Masaüstü / Başlat menüsündeki <em>Mask Data</em> simgesine tıklayın; özel bir pencerede açılır.</span></span></li>
+          <li><span class="n">3</span><span class="t"><strong>Belgeyi bırak</strong><span>PDF / Excel / Word / görüntü sürükleyin; profil seçin; maskelenmiş kopyayı indirin.</span></span></li>
+        </ol>
+        <div class="code-card">
+          <div class="code-head"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><path d="m8 5 10 7-10 7z"/></svg> Geliştirici — kaynaktan çalıştırma</div>
+          <pre><span class="c"># depoyu indir</span>
+git clone https://github.com/birhatmf/mask-m-data.git
+cd mask-m-data
+
+<span class="c"># sanal ortam + bağımlılıklar</span>
+python -m venv .venv
+.venv/bin/pip install -e <span class="k">'.[ocr,ai,office]'</span>
+
+<span class="c"># çevrimdışı Türkçe PII modeli (SHA-256 doğrulamalı)</span>
+.venv/bin/python scripts/prepare_models.py --ner modernbert
+
+<span class="c"># yerel web arayüzü</span>
+.venv/bin/mask-data-web</pre>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- İNDİRME -->
+  <section class="section" id="indirme">
+    <div class="wrap">
+      <div class="section-head">
+        <h2>İndirme</h2>
+        <p>Hepsi %100 çevrimdışı çalışır. Kurulumdan sonra uygulama internete ihtiyaç duymaz. Dosya bütünlüğünü aşağıdaki SHA-256 ile doğrulayabilirsiniz.</p>
+      </div>
+      <div class="downloads-grid">
+
+        <article class="dl-card">
+          <div class="dl-head">
+            <span class="dl-os" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M3 5.5 10.2 4.3v14.5L3 19.9V5.5zm8.4-1.3 4.2-1v16.7l-4.2-.6V4.2zm5.4-.6 4.2-.8v17.6l-4.2-.9V4.2z"/></svg></span>
+            <div><h3>Windows</h3><span>64-bit · .exe</span></div>
+          </div>
+          <div class="dl-meta"><span>~115 MB</span><span>sürüm 1.0.0</span></div>
+          <span class="dl-sha"><b>SHA-256</b> 89d80151aee1dbc278f02d32cf5e98cf06119928478d7e6c6bad83aff60e5742</span>
+          <a class="btn btn-primary" href="/downloads/MaskData-Setup-1.0.0-win64.exe" download>
+            Windows için indir (.exe)
+          </a>
+        </article>
+
+        <article class="dl-card">
+          <div class="dl-head">
+            <span class="dl-os" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M16.4 12.7c-.3 0-.5.2-.5.5s.2.5.5.5c2.1.2 3.5 1.8 3.5 3.9c0 1.4-.7 2.6-1.8 3.4v.8c1.6-1 2.6-2.7 2.7-4.2 0-3-2.4-5-4.4-5.1zm-3.6-3.2h.8c.6 0 1.1.5 1.1 1.1v.3c1.8.9 3 2.8 3 5 0 4-3.3 6.2-6.2 6.2-4.6 0-7.6-2.2-7.6-6.6 0-3.5 2.3-6.1 5.7-7.4v-1.4c0-1.2 1-2.2 2.2-2.2h.9c.6 0 1.1.5 1.1 1.1zM7.4 13.1c0 3.4 2.4 5 5.1 5 2.3 0 4.1-1.6 4.1-3.8 0-2.3-1.9-3.9-3.8-3.9-.9 0-1.6.3-2.3.8l.4.4c.1.1.2.3 0 .4-.3.4-.9 1-1 1.1z"/></svg></span>
+            <div><h3>macOS</h3><span>Apple Silicon &amp; Intel · .dmg</span></div>
+          </div>
+          <div class="dl-meta"><span>~146 MB</span><span>sürüm 1.0.0</span></div>
+          <span class="dl-sha"><b>SHA-256</b> 1e73833640357e690255eacb2c3273ceed113162d5d19bbc831e8ccf30a25941</span>
+          <a class="btn btn-primary" href="/downloads/MaskData-1.0.0-macos.dmg" download>
+            macOS için indir (.dmg)
+          </a>
+        </article>
+
+        <article class="dl-card">
+          <div class="dl-head">
+            <span class="dl-os" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M12 2c3 0 5 2 5 5 0 2-1 4-2 5 1 1 2 3 2 5 0 3-2 5-5 5-2 0-4-1-5-2-1 1-3 2-5 2-3 0-5-2-5-5 0-2 1-4 2-5-1-1-2-3-2-5 0-3 2-5 5-5 2 0 4 1 5 2 1-1 3-2 5-2z"/></svg></span>
+            <div><h3>Linux</h3><span>Debian / Ubuntu amd64 · .deb</span></div>
+          </div>
+          <div class="dl-meta"><span>~164 MB</span><span>sürüm 1.0.0</span></div>
+          <span class="dl-sha"><b>SHA-256</b> d63d768ed20b4d6162dc75becf5f93171a926c69d328fbaafedca2771437a786</span>
+          <a class="btn btn-primary" href="/downloads/mask-data_1.0.0_amd64.deb" download>
+            Linux için indir (.deb)
+          </a>
+        </article>
+
+      </div>
+      <div class="note-inline">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M12 10v6M12 7h.01"/></svg>
+        <span><strong>Linux (Debian/Ubuntu):</strong> <code class="mono">sudo apt install ./mask-data_1.0.0_amd64.deb</code> · <strong>macOS:</strong> DMG'yi açıp <em>Applications</em>'a sürükleyin · <strong>Windows:</strong> kurulum sihirbazı sağ tık menüsünü de kurabilir.</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- GİZLİLİK -->
+  <section class="section" style="padding-top:0">
+    <div class="wrap">
+      <div class="privacy">
+        <div>
+          <h2>Gizlilik bir özellik, ayar değil.</h2>
+          <p>Mask Data buluta bağlanmaz, telemetri göndermez, hesap istemez. Denetim günlüğü bile ham kişisel veri içermez — yalnızca SHA-256 belge özeti ve kategori sayıları.</p>
+        </div>
+        <div class="chips">
+          <span class="chip">Sıfır ağ erişimi</span>
+          <span class="chip">Açık kaynak</span>
+          <span class="chip">Denetim günlüğü (PII'siz)</span>
+          <span class="chip">Çıktı doğrulaması</span>
+          <span class="chip">Apache-2.0</span>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap">
+    <span>© 2026 Mask Data · Yerel belge güvenliği. Verdikleri bilgiler araç yardımıyla işlenir; KVKK sorumlulukları kullanıcıya aittir.</span>
+    <div class="links">
+      <a href="https://github.com/birhatmf/mask-m-data" target="_blank" rel="noopener">GitHub deposu</a>
+      <a href="https://github.com/birhatmf/mask-m-data/issues" target="_blank" rel="noopener">Sorun bildir</a>
+      <a href="/architecture">Mimari</a>
+      <a href="https://github.com/birhatmf/mask-m-data/blob/main/README.md" target="_blank" rel="noopener">Belgeler</a>
+    </div>
+  </div>
+</footer>
+</body>
+</html>

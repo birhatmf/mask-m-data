@@ -1,0 +1,33 @@
+[Unit]
+Description=Mask Data — public web (KVKK belge maskeleme)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=maskdata
+Group=maskdata
+WorkingDirectory=/opt/mask-data/src
+EnvironmentFile=/etc/mask-data.env
+
+ExecStart=/opt/mask-data/.venv/bin/uvicorn mask_data.web:app --host 127.0.0.1 --port 8000 --workers 1 --no-access-log
+
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/mask-data
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictNamespaces=true
+LockPersonality=true
+MemoryMax=2G
+TasksMax=512
+
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

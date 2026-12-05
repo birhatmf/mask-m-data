@@ -13,8 +13,31 @@ from __future__ import annotations
 import math
 from dataclasses import dataclass
 
-import numpy as np
-from PIL import Image, ImageFilter, ImageOps
+# numpy ve Pillow yalnızca OCR / görüntü / taranmış PDF hattı için gerekir.
+# Temel kurulumda (`pip install mask-data`) bu paketler yoksa modül yüklenebilir kalmalı;
+# bu yüzden içe aktarma ilk kullanımda tembel (lazy) yapılır.
+np = None
+Image = None
+ImageFilter = None
+ImageOps = None
+
+
+def _ensure_imaging() -> None:
+    global np, Image, ImageFilter, ImageOps
+    if np is not None:
+        return
+    try:
+        import numpy as _np
+        from PIL import Image as _Image, ImageFilter as _ImageFilter, ImageOps as _ImageOps
+    except ImportError as exc:  # pragma: no cover - temel kurulumda tam sayfa OCR yolu kapalı
+        raise RuntimeError(
+            "Bu belge görüntü/tarama tabanlı; numpy ve Pillow gerekir: "
+            "pip install -e '.[ocr]' veya '.[ai]'"
+        ) from exc
+    np = _np
+    Image = _Image
+    ImageFilter = _ImageFilter
+    ImageOps = _ImageOps
 
 
 @dataclass(frozen=True, slots=True)
@@ -84,6 +107,7 @@ def remove_colored_stamps(image: Image.Image) -> Image.Image:
     Renkli kaşe altında kalan siyah mürekkep (düşük `cmax`) korunur; yalnızca
     doygun ve orta-parlak renkli pikseller en parlak kanal değerine (`cmax`) çekilir.
     """
+    _ensure_imaging()
     if image.mode == "L":
         return image
     rgb = image.convert("RGB")
@@ -110,6 +134,7 @@ def remove_colored_stamps(image: Image.Image) -> Image.Image:
 
 def remove_shadows(gray: Image.Image) -> Image.Image:
     """Düzensiz aydınlatma ve gölgeleri arka plan bölmesiyle temizler."""
+    _ensure_imaging()
     small_w = max(1, gray.width // 4)
     small_h = max(1, gray.height // 4)
     bg_small = gray.resize((small_w, small_h), Image.Resampling.BILINEAR).filter(ImageFilter.GaussianBlur(radius=12))
@@ -143,6 +168,7 @@ def _long_runs_1d(mask: np.ndarray, min_len: int) -> np.ndarray:
 
 def remove_table_lines(gray: Image.Image, min_ratio: float = 1 / 24) -> Image.Image:
     """OCR kopyasından uzun yatay/dikey tablo çizgilerini harf kesişimlerini koruyarak siler."""
+    _ensure_imaging()
     arr = np.asarray(gray, dtype=np.uint8)
     h, w = arr.shape
     if h < 80 or w < 80:
@@ -193,6 +219,7 @@ def remove_table_lines(gray: Image.Image, min_ratio: float = 1 / 24) -> Image.Im
 
 def sauvola_binarize(gray: Image.Image, window: int = 25, k: float = 0.25, r: float = 128.0) -> Image.Image:
     """İntegral görüntü ile O(N) hızında Sauvola lokal adaptif binarizasyon."""
+    _ensure_imaging()
     arr = np.asarray(gray, dtype=np.float64)
     h, w = arr.shape
     win = min(window, max(5, (min(h, w) // 4) | 1))
@@ -226,6 +253,7 @@ def detect_coarse_rotation(gray: Image.Image) -> float:
     Not: 180° baş aşağı kontrolü OCR motorunun açı sınıflandırıcısına veya OSD'ye
     bırakılır; projeksiyon enerjisi yalnızca 0° ile 90° ayrımını güvenilir biçimde yapar.
     """
+    _ensure_imaging()
     max_dim = max(gray.width, gray.height)
     if max_dim <= 0:
         return 0.0
@@ -250,6 +278,7 @@ def detect_coarse_rotation(gray: Image.Image) -> float:
 
 def estimate_skew_angle(gray: Image.Image) -> float:
     """Yatay projeksiyon varyansı ile ince sayfa eğiklik açısını (-15..+15 derece) bulur."""
+    _ensure_imaging()
     max_dim = max(gray.width, gray.height)
     if max_dim <= 0:
         return 0.0
@@ -307,6 +336,7 @@ def preprocess_v2(
     coarse_rotate: bool = True,
 ) -> tuple[Image.Image, ImageTransform]:
     """Kötü taramalar için uçtan uca ön-işleme; `(temiz_görüntü, ImageTransform)` döner."""
+    _ensure_imaging()
     orig_w, orig_h = float(image.width), float(image.height)
     gray = remove_colored_stamps(image) if strip_stamps else (image.convert("L") if image.mode != "L" else image)
 

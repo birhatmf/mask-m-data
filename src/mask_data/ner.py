@@ -559,6 +559,16 @@ def get_engine() -> LocalTurkishNER | None:
         return _CACHED_ENGINE
 
 
+def present() -> bool:
+    """Model dosyaları diskte mi? ONNX oturumunu YÜKLEMEZ (health endpoint için hızlı ve hafif)."""
+    if _disabled():
+        return False
+    try:
+        return resolve_ner_model_dir() is not None
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def available() -> bool:
     return get_engine() is not None
 

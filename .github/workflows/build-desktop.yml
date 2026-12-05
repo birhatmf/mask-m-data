@@ -29,10 +29,12 @@ jobs:
           cache: pip
       - name: Bağımlılıkları kur
         run: python -m pip install --upgrade pip ".[build]"
-      - name: Türkçe PII NER ONNX modelini indir (çevrimdışı gömme için)
-        run: python scripts/prepare_models.py --ner modernbert
+      - name: Yerel ONNX modellerini repo/models altına indir (NER + OCR)
+        run: |
+          python scripts/prepare_models.py --ner modernbert --out models
+          python scripts/prepare_models.py --ocr --out models
       - name: Taşınabilir uygulamayı paketle
-        run: python scripts/build_portable.py --with-models
+        run: python scripts/build_portable.py
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.artifact }}
