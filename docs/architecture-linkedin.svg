@@ -1,0 +1,217 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="1080" viewBox="0 0 1600 1080">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#090F1D"/>
+      <stop offset="50%" stop-color="#0D1526"/>
+      <stop offset="100%" stop-color="#111827"/>
+    </linearGradient>
+    <linearGradient id="heroGlow" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.16"/>
+      <stop offset="50%" stop-color="#34D399" stop-opacity="0.12"/>
+      <stop offset="100%" stop-color="#A78BFA" stop-opacity="0.16"/>
+    </linearGradient>
+    <marker id="arrowCyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38BDF8"/>
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#A78BFA"/>
+    </marker>
+    <marker id="arrowEmerald" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34D399"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#FBBF24"/>
+    </marker>
+    <marker id="arrowRose" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#F472B6"/>
+    </marker>
+    <marker id="arrowRed" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#F87171"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1600" height="1080" fill="url(#bgGrad)"/>
+
+  <!-- Subtle Grid Dots -->
+  <g fill="#1E293B" opacity="0.55">
+    <circle cx="80" cy="80" r="1.5"/><circle cx="160" cy="80" r="1.5"/><circle cx="240" cy="80" r="1.5"/>
+    <circle cx="1360" cy="80" r="1.5"/><circle cx="1440" cy="80" r="1.5"/><circle cx="1520" cy="80" r="1.5"/>
+  </g>
+
+  <!-- Header Banner -->
+  <rect x="40" y="30" width="1520" height="106" rx="16" fill="url(#heroGlow)" stroke="#23324D" stroke-width="1.5"/>
+  <circle cx="72" cy="64" r="6" fill="#34D399"/>
+  <text x="90" y="69" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#34D399" letter-spacing="2">SİSTEM MİMARİSİ &amp; VERİ AKIŞI  ·  V1.0.0</text>
+  <text x="66" y="108" font-family="DejaVu Sans, Arial, sans-serif" font-size="30" font-weight="bold" fill="#F8FAFC">Mask Data — %100 Çevrimdışı Kurumsal KVKK / PHI Maskeleme</text>
+
+  <!-- Header Badges -->
+  <rect x="1030" y="56" width="162" height="36" rx="18" fill="#0F172A" stroke="#34D399" stroke-width="1.2"/>
+  <text x="1111" y="79" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#34D399">0 Dış Ağ Erişimi</text>
+
+  <rect x="1206" y="56" width="164" height="36" rx="18" fill="#0F172A" stroke="#38BDF8" stroke-width="1.2"/>
+  <text x="1288" y="79" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#38BDF8">127.0.0.1 Lokal</text>
+
+  <rect x="1384" y="56" width="152" height="36" rx="18" fill="#0F172A" stroke="#A78BFA" stroke-width="1.2"/>
+  <text x="1460" y="79" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#A78BFA">CPU · GPU Yok</text>
+
+  <!-- ==================== ROW 1: GİRİŞ & DAĞITIM ==================== -->
+  <!-- Section 1 Label -->
+  <text x="48" y="168" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#38BDF8" letter-spacing="1.5">1. KULLANICI KANALLARI</text>
+
+  <!-- Card 1A: Masaüstü & Web -->
+  <rect x="40" y="182" width="330" height="96" rx="12" fill="#111C33" stroke="#38BDF8" stroke-width="1.5"/>
+  <rect x="40" y="182" width="6" height="96" rx="3" fill="#38BDF8"/>
+  <text x="62" y="210" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="bold" fill="#F1F5F9">Masaüstü &amp; Web Arayüzü</text>
+  <text x="62" y="234" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#94A3B8">FastAPI + Calcite UI (Adres Çubuksuz)</text>
+  <text x="62" y="258" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#38BDF8">Otomatik · Toplu (50 dosya) · Ön İnceleme</text>
+
+  <!-- Card 1B: Sağ Tık Menüsü -->
+  <rect x="390" y="182" width="290" height="96" rx="12" fill="#111C33" stroke="#38BDF8" stroke-width="1.5"/>
+  <rect x="390" y="182" width="6" height="96" rx="3" fill="#38BDF8"/>
+  <text x="412" y="210" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="bold" fill="#F1F5F9">Sağ Tık &amp; OS Entegrasyonu</text>
+  <text x="412" y="234" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#94A3B8">Linux / Windows / macOS</text>
+  <text x="412" y="258" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#38BDF8">"Mask Data ile filtrele" → masked-*</text>
+
+  <!-- Card 1C: CLI -->
+  <rect x="700" y="182" width="260" height="96" rx="12" fill="#111C33" stroke="#38BDF8" stroke-width="1.5"/>
+  <rect x="700" y="182" width="6" height="96" rx="3" fill="#38BDF8"/>
+  <text x="722" y="210" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="bold" fill="#F1F5F9">CLI &amp; Otomasyon</text>
+  <text x="722" y="234" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#94A3B8">mask-data · mask_many</text>
+  <text x="722" y="258" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#38BDF8">Toplu işleme + ZIP + JSON rapor</text>
+
+  <!-- Card 1D: Manuel Stüdyo (Independent track) -->
+  <rect x="1160" y="182" width="400" height="96" rx="12" fill="#1B1633" stroke="#A78BFA" stroke-width="1.5" stroke-dasharray="6,4"/>
+  <rect x="1160" y="182" width="6" height="96" rx="3" fill="#A78BFA"/>
+  <text x="1182" y="210" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="bold" fill="#F1F5F9">Manuel Stüdyo (Bağımsız Mod)</text>
+  <text x="1182" y="234" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#CBD5E1">AI ve OCR'dan %100 bağımsız temiz tuval</text>
+  <text x="1182" y="258" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#A78BFA">Kullanıcı çizimi → doğrudan kalıcı karartma</text>
+
+  <!-- Arrows from Row 1 to Row 2 (Format Router) -->
+  <line x1="205" y1="278" x2="205" y2="306" stroke="#38BDF8" stroke-width="2"/>
+  <line x1="535" y1="278" x2="535" y2="306" stroke="#38BDF8" stroke-width="2"/>
+  <line x1="830" y1="278" x2="830" y2="306" stroke="#38BDF8" stroke-width="2"/>
+  <line x1="205" y1="306" x2="830" y2="306" stroke="#38BDF8" stroke-width="2"/>
+  <line x1="500" y1="306" x2="500" y2="330" stroke="#38BDF8" stroke-width="2.5" marker-end="url(#arrowCyan)"/>
+
+  <!-- ==================== ROW 2: FORMAT DAĞITIMI ==================== -->
+  <text x="48" y="330" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#A78BFA" letter-spacing="1.5">2. FORMAT DAĞITIMI &amp; GÜVENLİK</text>
+  <rect x="40" y="342" width="920" height="72" rx="12" fill="#131B33" stroke="#A78BFA" stroke-width="1.5"/>
+  <text x="64" y="372" font-family="DejaVu Sans, Arial, sans-serif" font-size="16" font-weight="bold" fill="#F1F5F9">Format Kaydı &amp; Magic-Byte Doğrulama (formats.py)</text>
+  <text x="64" y="396" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#CBD5E1">20 Desteklenen Format:  PDF  ·  DOCX  ·  XLSX / XLSM / XLS  ·  JPG / PNG / TIFF / WEBP  ·  CSV / JSON / XML / HTML / TXT</text>
+
+  <!-- Arrow from Row 2 to Row 3 -->
+  <line x1="500" y1="414" x2="500" y2="454" stroke="#22D3EE" stroke-width="2.5" marker-end="url(#arrowCyan)"/>
+
+  <!-- ==================== ROW 3: ÇIKARIM & ÖN İŞLEME ==================== -->
+  <text x="48" y="450" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#22D3EE" letter-spacing="1.5">3. ÇIKARIM &amp; ÇİFT MOTORLU ÇEVRİMDIŞI OCR</text>
+
+  <!-- Card 3A: Dijital Çıkarım -->
+  <rect x="40" y="464" width="440" height="108" rx="12" fill="#0F1F33" stroke="#22D3EE" stroke-width="1.5"/>
+  <rect x="40" y="464" width="6" height="108" rx="3" fill="#22D3EE"/>
+  <text x="62" y="494" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="bold" fill="#F1F5F9">Dijital Metin &amp; Yapısal Çıkarım</text>
+  <text x="62" y="518" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#CBD5E1">• PDF: PyMuPDF koordinatlı metin katmanı</text>
+  <text x="62" y="538" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#CBD5E1">• Office: python-docx, openpyxl, xlrd (VBA/gizli sayfa dahil)</text>
+  <text x="62" y="558" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#22D3EE">• Barkod / QR Tespiti (zxing-cpp)</text>
+
+  <!-- Card 3B: Tarama Ön İşleme & OCR -->
+  <rect x="500" y="464" width="460" height="108" rx="12" fill="#0F1F33" stroke="#22D3EE" stroke-width="1.5"/>
+  <rect x="500" y="464" width="6" height="108" rx="3" fill="#22D3EE"/>
+  <text x="522" y="494" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="bold" fill="#F1F5F9">Taranmış Sayfa Ön İşleme &amp; OCR</text>
+  <text x="522" y="518" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#CBD5E1">• Kaşe/gölge temizliği, deskew, Sauvola binarizasyon</text>
+  <text x="522" y="538" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#CBD5E1">• RapidOCR (PP-OCRv5 ONNX) + Tesseract (tur+eng)</text>
+  <text x="522" y="558" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#22D3EE">• Görsel satır yeniden dizilimi (layout.py)</text>
+
+  <!-- Arrows from Row 3 to Row 4 -->
+  <line x1="450" y1="572" x2="450" y2="616" stroke="#34D399" stroke-width="2.5" marker-end="url(#arrowEmerald)"/>
+  <line x1="730" y1="572" x2="730" y2="616" stroke="#34D399" stroke-width="2.5" marker-end="url(#arrowEmerald)"/>
+
+  <!-- ==================== ROW 4: HİBRİT TESPİT & POLİTİKA MOTORU ==================== -->
+  <text x="48" y="610" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#34D399" letter-spacing="1.5">4. HİBRİT TESPİT, YAPAY ZEKÂ &amp; POLİTİKA MOTORU</text>
+
+  <rect x="40" y="624" width="920" height="172" rx="14" fill="#0E2229" stroke="#34D399" stroke-width="2"/>
+
+  <!-- Sub-box 4A: Deterministik -->
+  <rect x="58" y="642" width="280" height="136" rx="10" fill="#111C2D" stroke="#2D4A5E" stroke-width="1.2"/>
+  <text x="74" y="668" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="bold" fill="#34D399">Deterministik Kurallar</text>
+  <text x="74" y="692" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• TCKN (checksum), IBAN, Telefon</text>
+  <text x="74" y="712" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• Plaka, Şasi (VIN), Poliçe/MRN</text>
+  <text x="74" y="732" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• Türkçe Ad Gazeteeri &amp; Unvanlar</text>
+  <text x="74" y="752" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• Tablo, Sütun &amp; Etiket→Değer</text>
+
+  <!-- Sub-box 4B: Local AI NER -->
+  <rect x="354" y="642" width="296" height="136" rx="10" fill="#111C2D" stroke="#34D399" stroke-width="1.2"/>
+  <text x="370" y="668" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="bold" fill="#34D399">Yerel AI (ModernBERT-TR ONNX)</text>
+  <text x="370" y="692" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• INT8 Quantized CPU Çıkarımı</text>
+  <text x="370" y="712" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• 25 KVKK Sınıfı (Ad, Adres, Tüzel)</text>
+  <text x="370" y="732" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• 512 Token Kayar Pencere</text>
+  <text x="370" y="752" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#FBBF24">• Klinik Koruma (Tanı/İlaç Veto)</text>
+
+  <!-- Sub-box 4C: Policy & Merge -->
+  <rect x="666" y="642" width="276" height="136" rx="10" fill="#111C2D" stroke="#FBBF24" stroke-width="1.2"/>
+  <text x="682" y="668" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="bold" fill="#FBBF24">5 Politika &amp; Birleştirme</text>
+  <text x="682" y="692" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• medical / medical_provizyon</text>
+  <text x="682" y="712" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• insurance_auto / strict_kvkk</text>
+  <text x="682" y="732" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#CBD5E1">• pseudonymize (HMAC Takma Ad)</text>
+  <text x="682" y="752" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" fill="#FBBF24">• Öncelik + Belge Geneli Yayılım</text>
+
+  <!-- ==================== RIGHT COLUMN: REDAKSİYON, DOĞRULAMA, ÇIKTI ==================== -->
+  <!-- Arrow from Row 4 to Redaction (Right Column) -->
+  <path d="M 960 710 L 1060 710 L 1060 440 L 1152 440" fill="none" stroke="#F472B6" stroke-width="2.8" marker-end="url(#arrowRose)"/>
+
+  <!-- Arrow from Manual Studio directly to Redaction -->
+  <line x1="1490" y1="278" x2="1490" y2="344" stroke="#A78BFA" stroke-width="2.2" stroke-dasharray="5,4" marker-end="url(#arrowPurple)"/>
+
+  <!-- Section 5: Kalıcı Redaksiyon -->
+  <text x="1164" y="336" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#F472B6" letter-spacing="1.5">5. KALICI REDAKSİYON</text>
+  <rect x="1160" y="350" width="400" height="176" rx="12" fill="#24132B" stroke="#F472B6" stroke-width="1.8"/>
+  <rect x="1160" y="350" width="6" height="176" rx="3" fill="#F472B6"/>
+  <text x="1182" y="382" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="bold" fill="#F1F5F9">Geri Döndürülemez Maskeleme</text>
+  <text x="1182" y="410" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#E2E8F0">• PDF: Koordinatlı apply_redactions()</text>
+  <text x="1182" y="434" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#E2E8F0">• Gizli katman (3 Tr OCR), metadata temizliği</text>
+  <text x="1182" y="458" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#E2E8F0">• Görüntü &amp; Barkod/QR karartma</text>
+  <text x="1182" y="482" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#E2E8F0">• Office / Metin: [TCKN], [PERSON] damgası</text>
+  <text x="1182" y="508" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#F472B6">Metin alttan tamamen silinir, üstü boyanmaz!</text>
+
+  <!-- Arrow from Redaction to Verification -->
+  <line x1="1490" y1="526" x2="1490" y2="574" stroke="#F87171" stroke-width="2.5" marker-end="url(#arrowRed)"/>
+
+  <!-- Section 6: Fail-Closed Doğrulama -->
+  <text x="1164" y="570" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#F87171" letter-spacing="1.5">6. FAIL-CLOSED DOĞRULAMA</text>
+  <rect x="1160" y="582" width="400" height="148" rx="12" fill="#2A1219" stroke="#F87171" stroke-width="1.8"/>
+  <rect x="1160" y="582" width="6" height="148" rx="3" fill="#F87171"/>
+  <text x="1182" y="612" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="bold" fill="#F1F5F9">Sızıntı Kontrolü (Post-Verify)</text>
+  <text x="1182" y="638" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#E2E8F0">• Çıktı yeniden çıkarılır &amp; OCR'lanır</text>
+  <text x="1182" y="660" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#E2E8F0">• Redakte bölge &amp; geçerli barkod taranır</text>
+  <rect x="1182" y="678" width="356" height="36" rx="8" fill="#450A0A" stroke="#EF4444" stroke-width="1"/>
+  <text x="1360" y="701" text-anchor="middle" font-family="DejaVu Sans, Arial, sans-serif" font-size="12.5" font-weight="bold" fill="#FCA5A5">Sızıntı varsa çıktı SİLİNİR → MaskingError</text>
+
+  <!-- Arrow from Verification to Output/Audit -->
+  <line x1="1490" y1="730" x2="1490" y2="778" stroke="#34D399" stroke-width="2.5" marker-end="url(#arrowEmerald)"/>
+
+  <!-- Section 7: Çıktı & Denetim -->
+  <text x="1164" y="774" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" font-weight="bold" fill="#94A3B8" letter-spacing="1.5">7. ÇIKTI &amp; KVKK DENETİMİ</text>
+  <rect x="1160" y="786" width="400" height="154" rx="12" fill="#111C2D" stroke="#64748B" stroke-width="1.5"/>
+  <rect x="1160" y="786" width="6" height="154" rx="3" fill="#34D399"/>
+  <text x="1182" y="816" font-family="DejaVu Sans, Arial, sans-serif" font-size="17" font-weight="bold" fill="#F1F5F9">Güvenli Çıktı &amp; Denetim İzi</text>
+  <text x="1182" y="844" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#E2E8F0">• Orijinale dokunmaz → masked-* + rapor.json</text>
+  <text x="1182" y="868" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#E2E8F0">• audit.jsonl + tek tıkla CSV dışa aktarım</text>
+  <text x="1182" y="892" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#34D399">• Yalnızca SHA-256 özeti &amp; kategori sayıları</text>
+  <text x="1182" y="916" font-family="DejaVu Sans, Arial, sans-serif" font-size="12" fill="#94A3B8">(Ham PII, hasta adı ve içerik ASLA loglanmaz)</text>
+
+  <!-- Bottom Highlight Strip (Left side under Row 4) -->
+  <rect x="40" y="822" width="920" height="118" rx="12" fill="#0F172A" stroke="#22314C" stroke-width="1.5"/>
+  <text x="64" y="854" font-family="DejaVu Sans, Arial, sans-serif" font-size="15" font-weight="bold" fill="#F8FAFC">Neden Bu Mimari?</text>
+
+  <text x="64" y="884" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#34D399" font-weight="bold">✓ Sıfır Bulut / Sıfır Sızıntı:</text>
+  <text x="275" y="884" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#CBD5E1">Veri cihazdan çıkmaz; CSP ve same-origin ile yalnızca 127.0.0.1 üzerinde çalışır.</text>
+
+  <text x="64" y="912" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#38BDF8" font-weight="bold">✓ Hibrit Güç (Kural + AI):</text>
+  <text x="275" y="912" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#CBD5E1">Regex/checksum kesinliği + ModernBERT-TR ONNX bağlam zekâsı + klinik veri koruması.</text>
+
+  <!-- Footer -->
+  <line x1="40" y1="980" x2="1560" y2="980" stroke="#1E293B" stroke-width="1.5"/>
+  <text x="40" y="1018" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" font-weight="bold" fill="#94A3B8">Mask Data v1.0.0</text>
+  <text x="200" y="1018" font-family="DejaVu Sans, Arial, sans-serif" font-size="14" fill="#64748B">Python · FastAPI · PyMuPDF · RapidOCR · ModernBERT-TR (INT8 ONNX) · PyInstaller</text>
+  <text x="1560" y="1018" text-anchor="end" font-family="DejaVu Sans, Arial, sans-serif" font-size="13" fill="#64748B">KVKK &amp; Kurumsal Belge Güvenliği</text>
+</svg>
