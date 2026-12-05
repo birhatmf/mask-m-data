@@ -103,7 +103,10 @@ class EditorApiTests(unittest.TestCase):
         pdf_bytes = self._make_pdf()
         with tempfile.TemporaryDirectory() as consent_dir:
             prev = os.environ.get("MASK_DATA_CONSENT_DIR")
+            prev_enabled = os.environ.get("MASK_DATA_TRAINING_CONSENT_ENABLED")
             os.environ["MASK_DATA_CONSENT_DIR"] = consent_dir
+            # Rıza saklama varsayılan KAPALIDIR; bu test özelliği bilinçli olarak açar.
+            os.environ["MASK_DATA_TRAINING_CONSENT_ENABLED"] = "1"
             try:
                 # Without consent: no X-Consent-Id, nothing stored
                 res_no = self.client.post(
@@ -137,6 +140,10 @@ class EditorApiTests(unittest.TestCase):
                     os.environ.pop("MASK_DATA_CONSENT_DIR", None)
                 else:
                     os.environ["MASK_DATA_CONSENT_DIR"] = prev
+                if prev_enabled is None:
+                    os.environ.pop("MASK_DATA_TRAINING_CONSENT_ENABLED", None)
+                else:
+                    os.environ["MASK_DATA_TRAINING_CONSENT_ENABLED"] = prev_enabled
 
     def test_desktop_downloads_api(self) -> None:
         import os
