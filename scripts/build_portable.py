@@ -47,6 +47,13 @@ def _write_helper_launchers(dist_dir: Path) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            try:
+                stream.reconfigure(encoding="utf-8", errors="replace")
+            except Exception:
+                pass
+
     parser = argparse.ArgumentParser(description="Mask Data taşınabilir masaüstü paketi oluştur")
     parser.add_argument(
         "--with-models",

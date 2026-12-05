@@ -1,10 +1,12 @@
-﻿# Mask Data Windows (.exe) kurulum sihirbazı derleyici
+# Mask Data Windows (.exe) kurulum sihirbazı derleyici
 # Kullanım (Windows PowerShell):
 #   .\packaging\windows\build_exe.ps1
 $ErrorActionPreference = "Stop"
 
 $Root = Resolve-Path (Join-Path $PSScriptRoot "..\..")
 Set-Location $Root
+$env:PYTHONUTF8 = "1"
+$env:PYTHONIOENCODING = "utf-8"
 
 $Python = if (Test-Path ".venv\Scripts\python.exe") { ".venv\Scripts\python.exe" } else { "python" }
 Write-Host "1/2 PyInstaller taşınabilir paket üretiliyor..."
