@@ -159,6 +159,9 @@ tr:hover td{background:var(--warm)}
   .maprow{grid-template-columns:1fr auto;gap:4px 12px}
   .maprow .r{grid-column:1/-1}
   .hero{padding-top:44px}
+  /* üst çubuk: taşmayı önle, uzun etiketi kırp */
+  .top .in{gap:10px;height:auto;min-height:64px;padding-top:10px;padding-bottom:10px}
+  .top .back span{max-width:38vw;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 }
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 

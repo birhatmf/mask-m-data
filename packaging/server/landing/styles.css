@@ -87,7 +87,32 @@ code, .mono { font-family: var(--mono); }
 }
 .btn-repo:hover { background: var(--charcoal-deep); transform: translateY(-1px); text-decoration: none; }
 .btn-repo svg { width: 17px; height: 17px; fill: currentColor; }
-@media (max-width: 820px) { .nav a:not(.btn-repo) { display: none; } }
+
+/* Mobil: sekmeleri gizlemek yerine header'ı iki satıra al ve
+   navigasyonu yatay kaydırılabilir bir şeride çevir. */
+@media (max-width: 820px) {
+  .site-header .wrap {
+    height: auto;
+    flex-wrap: wrap;
+    padding-top: 12px;
+    padding-bottom: 0;
+  }
+  .brand { order: 1; }
+  .nav {
+    order: 3;
+    width: 100%;
+    margin-left: 0;
+    gap: 18px;
+    overflow-x: auto;
+    padding: 10px 0;
+    border-top: 1px solid var(--line);
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+  }
+  .nav::-webkit-scrollbar { display: none; }
+  .nav a:not(.btn-repo) { display: inline-block; white-space: nowrap; }
+  .btn-repo { margin-left: auto; flex: 0 0 auto; }
+}
 
 /* ---------------- hero ---------------- */
 .hero { padding: 84px 0 56px; position: relative; overflow: hidden; }
