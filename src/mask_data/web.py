@@ -5,11 +5,14 @@ import inspect
 import json
 import logging
 import os
+import shutil
 import tempfile
 import threading
 import time
+import uuid
 import zipfile
 from dataclasses import asdict
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Annotated
 from zipfile import BadZipFile
@@ -116,8 +119,118 @@ def api_presets() -> dict:
 
 def _system_status_payload() -> dict:
     status = get_integration_status()
+    is_desktop = (_SERVER_HANDLE is not None) or (os.environ.get("MASK_DATA_DESKTOP_MODE") == "1")
     status["can_shutdown"] = _SERVER_HANDLE is not None
+    status["desktop_mode"] = is_desktop
     return status
+
+
+def _downloads_root() -> Path:
+    explicit = os.environ.get("MASK_DATA_DOWNLOADS_DIR")
+    if explicit:
+        return Path(explicit).expanduser()
+    return Path(__file__).resolve().parents[2] / "downloads"
+
+
+_INSTALLER_CATALOG = (
+    {
+        "id": "windows",
+        "platform": "Windows (64-bit)",
+        "title": "Windows Kurulum Sihirbazı",
+        "ext": ".exe",
+        "default_filename": f"MaskData-Setup-{__version__}-win64.exe",
+        "install_hint": "Çift tıklayarak Başlat Menüsü ve masaüstü kısayoluyla kurun.",
+        "media_type": "application/vnd.microsoft.portable-executable",
+    },
+    {
+        "id": "macos",
+        "platform": "macOS (Apple Silicon & Intel)",
+        "title": "macOS Disk İmajı",
+        "ext": ".dmg",
+        "default_filename": f"MaskData-{__version__}-macos.dmg",
+        "install_hint": "DMG dosyasını açıp Mask Data uygulamasını Applications klasörüne sürükleyin.",
+        "media_type": "application/x-apple-diskimage",
+    },
+    {
+        "id": "debian",
+        "platform": "Debian / Ubuntu (Linux amd64)",
+        "title": "Debian Kurulum Paketi",
+        "ext": ".deb",
+        "default_filename": f"mask-data_{__version__}_amd64.deb",
+        "install_hint": "sudo apt install ./mask-data_1.0.0_amd64.deb veya Yazılım Merkezi ile kurun.",
+        "media_type": "application/vnd.debian.binary-package",
+    },
+)
+
+
+def _find_installer(root: Path, ext: str, default_filename: str) -> Path | None:
+    if not root.is_dir():
+        return None
+    preferred = root / default_filename
+    if preferred.is_file():
+        return preferred
+    matches = sorted(root.glob(f"*{ext}"), key=lambda p: p.stat().st_mtime, reverse=True)
+    return matches[0] if matches else None
+
+
+@app.get("/api/downloads")
+def api_downloads() -> dict:
+    root = _downloads_root()
+    items = []
+    for entry in _INSTALLER_CATALOG:
+        found = _find_installer(root, entry["ext"], entry["default_filename"])
+        if found is not None:
+            items.append(
+                {
+                    "id": entry["id"],
+                    "platform": entry["platform"],
+                    "title": entry["title"],
+                    "ext": entry["ext"],
+                    "version": __version__,
+                    "filename": found.name,
+                    "available": True,
+                    "size_bytes": found.stat().st_size,
+                    "sha256": sha256_file(found),
+                    "download_url": f"/downloads/{found.name}",
+                    "install_hint": entry["install_hint"],
+                }
+            )
+        else:
+            items.append(
+                {
+                    "id": entry["id"],
+                    "platform": entry["platform"],
+                    "title": entry["title"],
+                    "ext": entry["ext"],
+                    "version": __version__,
+                    "filename": entry["default_filename"],
+                    "available": False,
+                    "size_bytes": 0,
+                    "sha256": "",
+                    "download_url": "",
+                    "install_hint": entry["install_hint"],
+                }
+            )
+    return {"version": __version__, "items": items}
+
+
+@app.get("/downloads/{filename}", response_class=FileResponse)
+def download_installer(filename: str) -> FileResponse:
+    if "/" in filename or "\\" in filename or ".." in filename:
+        raise HTTPException(400, "Geçersiz dosya adı.")
+    ext = Path(filename).suffix.lower()
+    media_map = {item["ext"]: item["media_type"] for item in _INSTALLER_CATALOG}
+    if ext not in media_map:
+        raise HTTPException(404, "Kurulum paketi bulunamadı.")
+    root = _downloads_root().resolve()
+    target = (root / filename).resolve()
+    if not target.is_file() or target.parent != root:
+        raise HTTPException(404, "Kurulum paketi sunucuda bulunamadı.")
+    return FileResponse(
+        target,
+        media_type=media_map[ext],
+        filename=target.name,
+    )
 
 
 @app.get("/api/system/status")
@@ -214,6 +327,42 @@ def _parse_terms(raw: str) -> tuple[str, ...]:
     return tuple(p for p in parts if p)
 
 
+def _consent_root() -> Path:
+    explicit = os.environ.get("MASK_DATA_CONSENT_DIR")
+    if explicit:
+        return Path(explicit).expanduser()
+    return Path.home() / ".mask-data" / "training-consent"
+
+
+def _save_training_consent(
+    file_path: Path,
+    extension: str,
+    *,
+    preset: str,
+    channel: str,
+) -> str:
+    """Açık rıza veren kullanıcının maskelenmiş çıktısını eğitim amacıyla saklar ve silme kimliği döner."""
+    consent_id = uuid.uuid4().hex
+    target_dir = _consent_root() / consent_id
+    target_dir.mkdir(parents=True, exist_ok=True)
+    artifact_name = f"masked{extension}"
+    shutil.copy2(file_path, target_dir / artifact_name)
+    meta = {
+        "consent_id": consent_id,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+        "channel": channel,
+        "preset": preset,
+        "extension": extension,
+        "sha256": sha256_file(file_path),
+        "kvkk_training_consent": True,
+    }
+    (target_dir / "meta.json").write_text(
+        json.dumps(meta, ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    return consent_id
+
+
 def _invoke_masker(masker, source: Path, output: Path, policy):
     if "policy" in inspect.signature(masker).parameters:
         return masker(source, output, policy=policy)
@@ -228,6 +377,7 @@ async def mask(
     password: Annotated[str, Form()] = "",
     allowlist: Annotated[str, Form()] = "",
     denylist: Annotated[str, Form()] = "",
+    training_consent: Annotated[bool, Form()] = False,
 ):
     extension = Path(file.filename or "").suffix.lower()
     fmt = FORMATS.get(extension)
@@ -300,20 +450,27 @@ async def mask(
         output_sha256=sha256_file(output),
     )
 
+    consent_id = ""
+    if training_consent:
+        consent_id = _save_training_consent(output, extension, preset=policy.preset, channel="web_single")
+
     counts = base64.urlsafe_b64encode(
         json.dumps(result["counts"], separators=(",", ":")).encode()
     ).decode()
     download_name = f"guvenli-{fmt.output_noun}{extension}"
+    headers = {
+        "X-Mask-Redacted": str(result["redacted"]),
+        "X-Mask-Counts": counts,
+        "X-Mask-Review": "required",
+        "X-Mask-Filename": download_name,
+    }
+    if consent_id:
+        headers["X-Consent-Id"] = consent_id
     return FileResponse(
         output,
         media_type=fmt.media_type,
         filename=download_name,
-        headers={
-            "X-Mask-Redacted": str(result["redacted"]),
-            "X-Mask-Counts": counts,
-            "X-Mask-Review": "required",
-            "X-Mask-Filename": download_name,
-        },
+        headers=headers,
         background=BackgroundTask(temporary.cleanup),
     )
 
@@ -326,6 +483,7 @@ async def api_mask_batch(
     password: Annotated[str, Form()] = "",
     allowlist: Annotated[str, Form()] = "",
     denylist: Annotated[str, Form()] = "",
+    training_consent: Annotated[bool, Form()] = False,
 ):
     if not files:
         raise HTTPException(400, "En az bir belge seçin.")
@@ -440,21 +598,28 @@ async def api_mask_batch(
         logger.exception("toplu maskeleme hatası")
         raise HTTPException(500, describe(error)) from error
 
+    consent_id = ""
+    if training_consent and succeeded > 0:
+        consent_id = _save_training_consent(zip_path, ".zip", preset=policy.preset, channel="web_batch")
+
     summary_b64 = base64.urlsafe_b64encode(
         json.dumps(
             {"succeeded": succeeded, "failed": len(files) - succeeded, "redacted": total_redacted},
             separators=(",", ":"),
         ).encode()
     ).decode()
+    headers = {
+        "X-Mask-Redacted": str(total_redacted),
+        "X-Mask-Batch-Summary": summary_b64,
+        "X-Mask-Filename": "maskelenmis-belgeler.zip",
+    }
+    if consent_id:
+        headers["X-Consent-Id"] = consent_id
     return FileResponse(
         zip_path,
         media_type="application/zip",
         filename="maskelenmis-belgeler.zip",
-        headers={
-            "X-Mask-Redacted": str(total_redacted),
-            "X-Mask-Batch-Summary": summary_b64,
-            "X-Mask-Filename": "maskelenmis-belgeler.zip",
-        },
+        headers=headers,
         background=BackgroundTask(temporary.cleanup),
     )
 
@@ -471,6 +636,7 @@ class ApplyRequest(BaseModel):
     approved_ids: list[str] = Field(default_factory=list)
     manual_boxes: list[ManualBox] = Field(default_factory=list)
     stamp_labels: bool = False
+    training_consent: bool = False
 
 
 @app.post("/api/inspect")
@@ -579,31 +745,68 @@ async def api_apply(payload: ApplyRequest):
         output_sha256=sha256_file(output),
     )
 
+    consent_id = ""
+    if payload.training_consent:
+        consent_id = _save_training_consent(
+            output,
+            session.extension,
+            preset="manual" if session.mode == "manual" else "review",
+            channel="web_manual" if session.mode == "manual" else "web_review",
+        )
+
     counts = base64.urlsafe_b64encode(
         json.dumps(result["counts"], separators=(",", ":")).encode()
     ).decode()
     download_name = f"guvenli-{fmt.output_noun}{session.extension}"
+    headers = {
+        "X-Mask-Redacted": str(result["redacted"]),
+        "X-Mask-Counts": counts,
+        "X-Mask-Review": "completed" if not result.get("manual_review_required", True) else "required",
+        "X-Mask-Filename": download_name,
+    }
+    if consent_id:
+        headers["X-Consent-Id"] = consent_id
     return FileResponse(
         output,
         media_type=fmt.media_type,
         filename=download_name,
-        headers={
-            "X-Mask-Redacted": str(result["redacted"]),
-            "X-Mask-Counts": counts,
-            "X-Mask-Review": "completed" if not result.get("manual_review_required", True) else "required",
-            "X-Mask-Filename": download_name,
-        },
+        headers=headers,
         background=BackgroundTask(session.cleanup),
     )
 
 
+@app.delete("/api/consent/{consent_id}")
+def consent_delete(consent_id: str) -> dict[str, bool | str]:
+    if not (consent_id.isalnum() and len(consent_id) == 32):
+        raise HTTPException(400, "Geçersiz rıza kimliği.")
+    target_dir = _consent_root() / consent_id
+    if target_dir.is_dir():
+        shutil.rmtree(target_dir, ignore_errors=True)
+        return {
+            "deleted": True,
+            "consent_id": consent_id,
+            "message": "Açık rıza kapsamındaki eğitim veriniz sunucudan kalıcı olarak silindi.",
+        }
+    return {
+        "deleted": False,
+        "consent_id": consent_id,
+        "message": "Kayıt bulunamadı veya daha önce silindi.",
+    }
+
+
 @app.delete("/api/session/{session_id}")
-def session_cancel(session_id: str) -> dict[str, bool]:
+def session_cancel(session_id: str) -> dict[str, bool | str]:
     session = STORE.pop(session_id)
     if session is not None:
         session.cleanup()
-        return {"deleted": True}
-    return {"deleted": False}
+        return {
+            "deleted": True,
+            "message": "Belge ve geçici oturum verileri sunucudan kalıcı olarak silindi.",
+        }
+    return {
+        "deleted": False,
+        "message": "Oturum bulunamadı veya daha önce silindi.",
+    }
 
 
 def main() -> None:

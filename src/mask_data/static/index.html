@@ -55,8 +55,8 @@
           aria-selected="false"
           aria-controls="panel-system"
         >
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16M9 6v0M15 12v0M11 18v0"/><circle cx="9" cy="6" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="11" cy="18" r="2"/></svg>
-          <span>Kurulum &amp; Sağ Tık</span>
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 18v2h16v-2"/></svg>
+          <span id="tab-system-label">Masaüstü İndir</span>
         </button>
       </nav>
 
@@ -182,6 +182,21 @@
               <ul class="file-queue" id="file-queue"></ul>
             </div>
 
+            <div class="kvkk-consent-box" role="group" aria-label="KVKK Aydınlatma ve Açık Rıza Onayları">
+              <div class="kvkk-consent-head">
+                <strong>KVKK &amp; Veri Saklama Onayları</strong>
+                <button type="button" class="link-btn kvkk-link-btn" id="kvkk-open-btn">KVKK Aydınlatma ve Saklama Metnini Oku</button>
+              </div>
+              <label class="kvkk-check-row">
+                <input type="checkbox" id="kvkk-consent-ack" required>
+                <span><strong>(Zorunlu)</strong> 6698 sayılı KVKK kapsamında Aydınlatma Metni ile Veri Saklama ve İmha Politikası'nı okudum, anladım ve onaylıyorum.</span>
+              </label>
+              <label class="kvkk-check-row is-optional">
+                <input type="checkbox" id="kvkk-training-consent">
+                <span><strong>(İsteğe Bağlı — Açık Rıza)</strong> Maskelenmiş belge çıktılarının yapay zekâ ve tespit modellerinin eğitimi/geliştirilmesi amacıyla sunucuda saklanmasına ve işlenmesine açık rıza veriyorum. <em>(Rızanızı dilediğiniz an tek tıkla geri çekip verinizi silebilirsiniz.)</em></span>
+              </label>
+            </div>
+
             <div class="action-bar">
               <button class="btn btn-primary" id="submit-button" type="submit" disabled>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"/></svg>
@@ -232,8 +247,15 @@
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v12m0 0-4-4m4 4 4-4M4 18v2h16v-2"/></svg>
                 <span id="download-label">Güvenli dosyayı indir</span>
               </a>
+              <button type="button" class="btn btn-danger-outline" id="delete-consent-btn" hidden title="Açık rızanızı geri çekin ve eğitim amacıyla saklanan dosyayı sunucudan kalıcı olarak silin">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6h6Z"/></svg>
+                <span>Eğitim Verimi Sunucudan Sil</span>
+              </button>
+              <button type="button" class="btn btn-ghost" id="clear-result-btn" title="Tarayıcı belleğindeki indirme bağlantısını ve seçili dosya kuyruğunu temizle">
+                <span>Önbelleği &amp; Bağlantıyı Temizle</span>
+              </button>
             </div>
-            <p class="review-note">Paylaşmadan önce maskelenen alanları ve korunan içeriği gözle kontrol edin.</p>
+            <p class="review-note" id="result-privacy-note">Sunucu tarafındaki geçici dosya indirme sonrası otomatik silinmiştir. Paylaşmadan önce maskelenen alanları gözle kontrol edin.</p>
           </div>
         </section>
       </div>
@@ -268,7 +290,10 @@
               <input type="checkbox" id="auto-stamp-labels">
               <span>Etiket bas</span>
             </label>
-            <button type="button" class="btn btn-ghost" id="auto-cancel-btn">İptal</button>
+            <button type="button" class="btn btn-danger-outline" id="auto-cancel-btn" title="Yüklenen belgeyi ve önizleme sayfalarını sunucudan kalıcı olarak sil">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6h6Z"/></svg>
+              <span>Dosyamı Sunucudan Sil</span>
+            </button>
             <button type="button" class="btn btn-primary" id="auto-apply-btn">Seçilenleri Kalıcı Maskele</button>
           </div>
         </div>
@@ -354,6 +379,10 @@
             <button type="button" class="btn btn-ghost btn-sm" id="manual-clear-page-btn" disabled>Sayfayı Temizle</button>
             <button type="button" class="btn btn-ghost btn-sm" id="manual-export-json-btn" disabled>Etiket JSON İndir</button>
             <button type="button" class="btn btn-ghost btn-sm" id="manual-close-btn">Yeni Belge</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" id="manual-delete-server-btn" title="Yüklenen belgeyi ve geçici sayfaları sunucudan kalıcı olarak sil">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2m-1 0v14H9V6h6Z"/></svg>
+              <span>Dosyamı Sunucudan Sil</span>
+            </button>
             <button type="button" class="btn btn-primary" id="manual-apply-btn" disabled>
               <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 7v6c0 5 3.4 8.5 8 10 4.6-1.5 8-5 8-10V7l-8-4Z"/></svg>
               <span>Kalıcı Maskele &amp; İndir</span>
@@ -429,12 +458,33 @@
     </section>
 
     <!-- =================================================================
-         PANEL 3: TEK TIKLA KURULUM & SAĞ TIK ENTEGRASYONU (SIFIR TERMİNAL)
+         PANEL 3: MASAÜSTÜ UYGULAMASI İNDİR (WINDOWS / MACOS / DEBIAN)
+                  + YEREL MASAÜSTÜ MODUNDA SAĞ TIK & DENETİM
          ================================================================= -->
     <section id="panel-system" class="workspace-panel" role="tabpanel" aria-labelledby="tab-system" hidden>
       <div class="system-hero hero-card">
         <div class="system-hero-copy">
-          <p class="eyebrow">SIFIR TERMİNAL · OTOMATİK İŞLETİM SİSTEMİ ALGILAMA</p>
+          <p class="eyebrow">%100 ÇEVRİMDIŞI · BULUTA ÇIKMADAN KENDİ BİLGİSAYARINIZDA ÇALIŞTIRIN</p>
+          <h2>Masaüstü Kurulum Paketlerini İndir</h2>
+          <p class="hero-lead">Belgelerinizin hiçbir sunucuya yüklenmeden tamamen kendi cihazınızda işlenmesini istiyorsanız işletim sisteminize uygun kurulum dosyasını indirip tek tıkla kurabilirsiniz.</p>
+        </div>
+        <div class="os-badge-card">
+          <span class="os-badge-label">Sürüm</span>
+          <strong id="downloads-version">v1.0.0</strong>
+          <span class="os-badge-sub">Windows · macOS · Debian/Ubuntu</span>
+        </div>
+      </div>
+
+      <div class="downloads-grid" id="downloads-grid" aria-live="polite">
+        <article class="card download-card">
+          <p class="system-desc">Kurulum paketleri yükleniyor...</p>
+        </article>
+      </div>
+
+      <div id="local-desktop-only" hidden>
+      <div class="system-hero hero-card">
+        <div class="system-hero-copy">
+          <p class="eyebrow">YEREL MASAÜSTÜ MODU · OTOMATİK İŞLETİM SİSTEMİ ALGILAMA</p>
           <h2>Tek Tıkla Kurulum &amp; Sağ Tık Entegrasyonu</h2>
           <p class="hero-lead">Terminal veya komut bilgisi gerekmez. Sisteminiz otomatik algılanır; sağ tıkla hızlı maskelemeyi ve masaüstü uygulama kısayolunu buradan tek tıkla kurup kaldırabilirsiniz.</p>
         </div>
@@ -566,11 +616,53 @@
           </button>
         </div>
       </article>
+      </div>
     </section>
   </main>
 
+  <div class="kvkk-toast" id="kvkk-status-banner" role="status" aria-live="polite" hidden>
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5L20 7"/></svg>
+    <span id="kvkk-status-text"></span>
+  </div>
+
+  <dialog class="kvkk-modal" id="kvkk-modal" aria-labelledby="kvkk-modal-title">
+    <div class="kvkk-modal-head">
+      <div>
+        <p class="step-tag">6698 SAYILI KVKK KAPSAMINDA</p>
+        <h2 id="kvkk-modal-title">Kişisel Verilerin İşlenmesi, Saklanması, Model Eğitimi ve İmha Aydınlatma Metni</h2>
+      </div>
+      <button type="button" class="btn btn-ghost btn-sm" id="kvkk-close-btn" aria-label="Aydınlatma metnini kapat">Kapat</button>
+    </div>
+    <div class="kvkk-modal-body">
+      <section>
+        <h3>1. Veri İşleme Amacı ve Hukuki Sebep</h3>
+        <p>Bu uygulama, yüklediğiniz PDF, Office, görüntü ve metin belgelerindeki kişisel verilerin (TCKN, ad-soyad, iletişim, finansal ve özel nitelikli sağlık/kimlik verileri) seçtiğiniz politika profiline uygun olarak kalıcı biçimde maskelenmesi (redaksiyon/anonimleştirme) amacıyla çalışır. İşleme faaliyeti, 6698 sayılı KVKK'nın 5. ve 6. maddeleri çerçevesinde hizmetin ifası ve ilgili kişinin açık rızası hukuki sebeplerine dayanır.</p>
+      </section>
+      <section>
+        <h3>2. Veri Saklama, Yapay Zekâ Eğitimi ve İmha Politikası</h3>
+        <ul>
+          <li><strong>Varsayılan İşleme (Açık Rıza Verilmezse):</strong> Yüklenen belgeler yalnızca maskeleme süresince geçici dizinde işlenir ve çıktı teslim edildiği anda sunucudan otomatik ve kalıcı olarak silinir. Ön İnceleme / Manuel Stüdyo oturumlarında ise dosya aktif oturumunuzda tutulur ve <strong>"Dosyamı Sunucudan Sil"</strong> düğmesine bastığınız anda geri döndürülemez biçimde imha edilir.</li>
+          <li><strong>Model Eğitimi ve Geliştirme İçin Saklama (İsteğe Bağlı Açık Rıza):</strong> Yalnızca <em>"Açık Rıza"</em> kutusunu ayrı olarak işaretlemeniz hâlinde, maskelenmiş belge çıktıları ve teknik meta veriler (profil, uzantı, SHA-256 özeti) yapay zekâ, OCR ve KVKK tespit modellerinin doğruluk/kalite eğitiminde kullanılmak üzere sunucuda saklanabilir.</li>
+          <li><strong>Hizmetin Şarta Bağlanmaması:</strong> Model eğitimi için açık rıza vermek tamamen isteğe bağlıdır; rıza vermeseniz dahi uygulamanın tüm maskeleme özelliklerinden eksiksiz yararlanabilirsiniz.</li>
+        </ul>
+      </section>
+      <section>
+        <h3>3. Üçüncü Taraflara Aktarım ve Güvenlik Tedbirleri</h3>
+        <p>Maskeleme ve yapay zekâ çıkarımları (ModernBERT-TR ONNX / RapidOCR) sunucu içinde çevrimdışı yürütülür; belgeleriniz üçüncü taraf bulut servislerine veya harici yapay zekâ API'lerine aktarılmaz. Denetim kayıtlarında (<code>audit.jsonl</code>) dosya adı, belge içeriği veya ham kişisel veri asla saklanmaz.</p>
+      </section>
+      <section>
+        <h3>4. İlgili Kişinin Hakları ve Rızayı Geri Çekme (KVKK Md. 7 &amp; Md. 11)</h3>
+        <p>6698 sayılı Kanun'un 7. ve 11. maddeleri uyarınca kişisel verilerinizin işlenip işlenmediğini öğrenme, işleme amacını sorgulama, verdiğiniz eğitim/saklama rızasını dilediğiniz an geri çekme ve <strong>"Eğitim Verimi Sunucudan Sil"</strong> / <strong>"Dosyamı Sunucudan Sil"</strong> düğmeleriyle verilerinizin derhâl imha edilmesini sağlama hakkına sahipsiniz.</p>
+      </section>
+    </div>
+    <div class="kvkk-modal-foot">
+      <button type="button" class="btn btn-ghost" id="kvkk-dismiss-btn">Kapat</button>
+      <button type="button" class="btn btn-primary" id="kvkk-accept-btn">Okudum, Anladım ve Onaylıyorum</button>
+    </div>
+  </dialog>
+
   <footer class="site-footer">
-    <p>Tüm işlemler yalnızca bu bilgisayarda yerel olarak yürütülür; belgeler dış sunucuya gönderilmez ve oturum bitiminde silinir.</p>
+    <p>Belgeleriniz üçüncü taraf bulutlara gönderilmez; dilediğiniz an <strong>Dosyamı Sunucudan Sil</strong> düğmesiyle oturum verilerinizi anında imha edebilirsiniz. <button type="button" class="link-btn" id="kvkk-footer-open-btn">KVKK Aydınlatma Metni</button></p>
     <p>Masaüstü sağ tık hızlı filtreleme (<code>--context-filter</code>) ve CLI profilleri (<code>mask-data --preset</code>) tam çevrimdışı çalışır.</p>
   </footer>
 </body>

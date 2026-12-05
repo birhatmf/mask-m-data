@@ -96,3 +96,73 @@ class EditorApiTests(unittest.TestCase):
 
         page_res = self.client.get(f"/api/session/{session_id}/page/0")
         self.assertEqual(page_res.status_code, 404)
+
+    def test_training_consent_store_and_delete(self) -> None:
+        import os
+
+        pdf_bytes = self._make_pdf()
+        with tempfile.TemporaryDirectory() as consent_dir:
+            prev = os.environ.get("MASK_DATA_CONSENT_DIR")
+            os.environ["MASK_DATA_CONSENT_DIR"] = consent_dir
+            try:
+                # Without consent: no X-Consent-Id, nothing stored
+                res_no = self.client.post(
+                    "/mask",
+                    files={"file": ("rapor.pdf", pdf_bytes, "application/pdf")},
+                    data={"training_consent": "false"},
+                )
+                self.assertEqual(res_no.status_code, 200)
+                self.assertNotIn("x-consent-id", res_no.headers)
+                self.assertEqual(list(Path(consent_dir).iterdir()), [])
+
+                # With explicit training consent: X-Consent-Id returned & stored, then deletable
+                res_yes = self.client.post(
+                    "/mask",
+                    files={"file": ("rapor.pdf", pdf_bytes, "application/pdf")},
+                    data={"training_consent": "true"},
+                )
+                self.assertEqual(res_yes.status_code, 200)
+                consent_id = res_yes.headers.get("X-Consent-Id")
+                self.assertTrue(consent_id)
+                stored_dir = Path(consent_dir) / consent_id
+                self.assertTrue((stored_dir / "masked.pdf").is_file())
+                self.assertTrue((stored_dir / "meta.json").is_file())
+
+                del_res = self.client.delete(f"/api/consent/{consent_id}")
+                self.assertEqual(del_res.status_code, 200)
+                self.assertTrue(del_res.json()["deleted"])
+                self.assertFalse(stored_dir.exists())
+            finally:
+                if prev is None:
+                    os.environ.pop("MASK_DATA_CONSENT_DIR", None)
+                else:
+                    os.environ["MASK_DATA_CONSENT_DIR"] = prev
+
+    def test_desktop_downloads_api(self) -> None:
+        import os
+
+        with tempfile.TemporaryDirectory() as dl_dir:
+            sample = Path(dl_dir) / "mask-data_1.0.0_amd64.deb"
+            sample.write_bytes(b"!<arch>\ndebian-binary")
+            prev = os.environ.get("MASK_DATA_DOWNLOADS_DIR")
+            os.environ["MASK_DATA_DOWNLOADS_DIR"] = dl_dir
+            try:
+                res = self.client.get("/api/downloads")
+                self.assertEqual(res.status_code, 200)
+                items = {item["id"]: item for item in res.json()["items"]}
+                self.assertTrue(items["debian"]["available"])
+                self.assertFalse(items["windows"]["available"])
+                self.assertFalse(items["macos"]["available"])
+
+                dl = self.client.get(items["debian"]["download_url"])
+                self.assertEqual(dl.status_code, 200)
+                self.assertEqual(dl.content, b"!<arch>\ndebian-binary")
+
+                # Path traversal must be rejected
+                bad = self.client.get("/downloads/..%2Fsecret.deb")
+                self.assertIn(bad.status_code, (400, 404))
+            finally:
+                if prev is None:
+                    os.environ.pop("MASK_DATA_DOWNLOADS_DIR", None)
+                else:
+                    os.environ["MASK_DATA_DOWNLOADS_DIR"] = prev

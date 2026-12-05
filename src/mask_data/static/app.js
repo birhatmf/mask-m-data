@@ -197,16 +197,27 @@ function validateFile(file, allowedSet = supportedExtensions) {
   return null;
 }
 
+function isKvkkApproved() {
+  const el = document.querySelector("#kvkk-consent-ack");
+  return !el || el.checked;
+}
+
+function isTrainingConsentGiven() {
+  const el = document.querySelector("#kvkk-training-consent");
+  return Boolean(el && el.checked);
+}
+
 function renderFileQueue() {
   fileQueueList.replaceChildren();
   const count = queuedFiles.length;
+  const approved = isKvkkApproved();
   queueBox.hidden = count === 0;
-  submitButton.disabled = count === 0;
+  submitButton.disabled = count === 0 || !approved;
   // Ön inceleme stüdyosu tekli PDF/görsel için aktiftir
   const canInspectSingle = count === 1 && ["pdf", "jpg", "jpeg", "png", "tiff", "tif", "bmp", "webp"].includes(
     (queuedFiles[0].name.toLowerCase().split(".").pop() || "")
   );
-  inspectButton.disabled = !canInspectSingle;
+  inspectButton.disabled = !canInspectSingle || !approved;
   batchHint.hidden = count <= 1;
 
   if (count === 0) {
@@ -304,9 +315,25 @@ autoDropzone.addEventListener("drop", (e) => {
 function appendPolicyFormData(body) {
   body.append("preset", selectedPreset);
   body.append("stamp_labels", optStampLabels.checked ? "true" : "false");
+  body.append("training_consent", isTrainingConsentGiven() ? "true" : "false");
   if (optPassword.value) body.append("password", optPassword.value);
   if (optAllowlist.value.trim()) body.append("allowlist", optAllowlist.value.trim());
   if (optDenylist.value.trim()) body.append("denylist", optDenylist.value.trim());
+}
+
+let lastConsentId = null;
+
+function updateConsentResultState(response) {
+  const consentId = response.headers.get("X-Consent-Id") || "";
+  lastConsentId = consentId || null;
+  const delBtn = document.querySelector("#delete-consent-btn");
+  const note = document.querySelector("#result-privacy-note");
+  if (delBtn) delBtn.hidden = !lastConsentId;
+  if (note) {
+    note.textContent = lastConsentId
+      ? "Açık rızanız doğrultusunda maskelenmiş çıktı model eğitimi için kaydedildi. Dilediğiniz an 'Eğitim Verimi Sunucudan Sil' düğmesiyle geri çekip silebilirsiniz."
+      : "Sunucu tarafındaki geçici dosya indirme sonrası otomatik silinmiştir. Paylaşmadan önce maskelenen alanları gözle kontrol edin.";
+  }
 }
 
 function showSingleResult(response, blob) {
@@ -329,6 +356,7 @@ function showSingleResult(response, blob) {
     li.textContent = `${LABELS[kind] || kind}: ${count}`;
     entityList.append(li);
   });
+  updateConsentResultState(response);
   resultBox.hidden = false;
   resultBox.focus();
 }
@@ -360,6 +388,7 @@ function showBatchResult(response, blob) {
   rItem.textContent = "ZIP içinde ham PII içermeyen rapor.json mevcut";
   entityList.append(rItem);
 
+  updateConsentResultState(response);
   resultBox.hidden = false;
   resultBox.focus();
 }
@@ -367,6 +396,10 @@ function showBatchResult(response, blob) {
 maskForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   clearError();
+  if (!isKvkkApproved()) {
+    showError("Devam etmek için önce KVKK Aydınlatma Metni ve Veri Saklama Politikası onay kutusunu işaretlemelisiniz.");
+    return;
+  }
   if (!queuedFiles.length) {
     showError("Önce en az bir belge seçin.");
     return;
@@ -670,8 +703,10 @@ inspectButton.addEventListener("click", async () => {
   }
 });
 
-autoCancelBtn.addEventListener("click", () => {
-  if (autoSession) fetch(`/api/session/${autoSession.session_id}`, { method: "DELETE" }).catch(() => {});
+autoCancelBtn.addEventListener("click", async () => {
+  if (autoSession && autoSession.session_id) {
+    await deleteServerSession(autoSession.session_id);
+  }
   autoSession = null;
   autoExtraBoxes = [];
   autoEditorPanel.hidden = true;
@@ -692,6 +727,7 @@ autoApplyBtn.addEventListener("click", async () => {
         approved_ids: approvedIds,
         manual_boxes: autoExtraBoxes.map(({ page, rect, kind }) => ({ page, rect, kind })),
         stamp_labels: autoStampLabels.checked,
+        training_consent: isTrainingConsentGiven(),
       }),
     });
     if (!resp.ok) {
@@ -1164,6 +1200,76 @@ function renderSystemStatus(status) {
   sysScUninstallBtn.disabled = !scInstalled;
 
   sysShutdownBtn.hidden = !status.can_shutdown;
+
+  const localSection = document.querySelector("#local-desktop-only");
+  const tabLabel = document.querySelector("#tab-system-label");
+  if (localSection) localSection.hidden = !status.desktop_mode;
+  if (tabLabel) tabLabel.textContent = status.desktop_mode ? "Masaüstü & Kurulum" : "Masaüstü İndir";
+}
+
+async function loadDesktopDownloads() {
+  const grid = document.querySelector("#downloads-grid");
+  const verEl = document.querySelector("#downloads-version");
+  if (!grid) return;
+  try {
+    const resp = await fetch("/api/downloads");
+    if (!resp.ok) return;
+    const data = await resp.json();
+    if (verEl && data.version) verEl.textContent = `v${data.version}`;
+    grid.replaceChildren();
+    (data.items || []).forEach((item) => {
+      const card = document.createElement("article");
+      card.className = "card download-card";
+
+      const head = document.createElement("div");
+      head.className = "card-head";
+      const titles = document.createElement("div");
+      const tag = document.createElement("p");
+      tag.className = "step-tag";
+      tag.textContent = item.ext.replace(".", "").toUpperCase() + " PAKETİ";
+      const h3 = document.createElement("h3");
+      h3.textContent = item.platform;
+      titles.append(tag, h3);
+
+      const badge = document.createElement("span");
+      badge.className = `status-pill ${item.available ? "is-installed" : "is-missing"}`;
+      badge.textContent = item.available ? humanSize(item.size_bytes) : "Hazırlanıyor";
+      head.append(titles, badge);
+
+      const desc = document.createElement("p");
+      desc.className = "system-desc";
+      desc.textContent = item.install_hint;
+
+      const meta = document.createElement("p");
+      meta.className = "download-meta";
+      meta.textContent = item.available
+        ? `${item.filename} · SHA-256: ${item.sha256.slice(0, 12)}…`
+        : `Beklenen paket: ${item.filename}`;
+
+      const actions = document.createElement("div");
+      actions.className = "action-bar";
+      if (item.available) {
+        const link = document.createElement("a");
+        link.className = "btn btn-primary";
+        link.href = item.download_url;
+        link.download = item.filename;
+        link.textContent = `${item.title} İndir (${item.ext})`;
+        actions.append(link);
+      } else {
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.className = "btn btn-ghost";
+        btn.disabled = true;
+        btn.textContent = "Yakında Eklenecek";
+        actions.append(btn);
+      }
+
+      card.append(head, desc, meta, actions);
+      grid.append(card);
+    });
+  } catch {
+    // sessizce atla
+  }
 }
 
 function showSystemFeedback(el, message, isError = false) {
@@ -1287,3 +1393,138 @@ sysShutdownBtn.addEventListener("click", async () => {
     showSystemFeedback(sysShutdownFeedback, "Sunucu zaten kapatıldı. Pencereyi kapatabilirsiniz.", false);
   }
 });
+
+// ---- KVKK Veri Silme & Aydınlatma Metni Kontrolleri ----
+const kvkkStatusBanner = document.querySelector("#kvkk-status-banner");
+const kvkkStatusText = document.querySelector("#kvkk-status-text");
+const kvkkModal = document.querySelector("#kvkk-modal");
+const kvkkOpenBtn = document.querySelector("#kvkk-open-btn");
+const kvkkFooterOpenBtn = document.querySelector("#kvkk-footer-open-btn");
+const kvkkCloseBtn = document.querySelector("#kvkk-close-btn");
+const kvkkDismissBtn = document.querySelector("#kvkk-dismiss-btn");
+const kvkkAcceptBtn = document.querySelector("#kvkk-accept-btn");
+const kvkkConsentAck = document.querySelector("#kvkk-consent-ack");
+const clearResultBtn = document.querySelector("#clear-result-btn");
+const deleteConsentBtn = document.querySelector("#delete-consent-btn");
+const manualDeleteServerBtn = document.querySelector("#manual-delete-server-btn");
+
+let kvkkToastTimer = null;
+
+function showKvkkToast(message) {
+  if (!kvkkStatusBanner || !kvkkStatusText) return;
+  kvkkStatusText.textContent = message;
+  kvkkStatusBanner.hidden = false;
+  if (kvkkToastTimer) clearTimeout(kvkkToastTimer);
+  kvkkToastTimer = setTimeout(() => {
+    kvkkStatusBanner.hidden = true;
+  }, 5500);
+}
+
+async function deleteServerSession(sessionId) {
+  if (!sessionId) return;
+  try {
+    const resp = await fetch(`/api/session/${sessionId}`, { method: "DELETE" });
+    const data = await resp.json().catch(() => ({}));
+    showKvkkToast(data.message || "Belge ve geçici oturum verileri sunucudan kalıcı olarak silindi.");
+  } catch {
+    showKvkkToast("Sunucu oturumu temizlendi.");
+  }
+}
+
+function openKvkkModal() {
+  if (kvkkModal && typeof kvkkModal.showModal === "function") {
+    kvkkModal.showModal();
+  }
+}
+
+function closeKvkkModal() {
+  if (kvkkModal && kvkkModal.open) {
+    kvkkModal.close();
+  }
+}
+
+if (kvkkConsentAck) {
+  kvkkConsentAck.addEventListener("change", () => {
+    clearError();
+    renderFileQueue();
+  });
+}
+
+if (kvkkOpenBtn) kvkkOpenBtn.addEventListener("click", openKvkkModal);
+if (kvkkFooterOpenBtn) kvkkFooterOpenBtn.addEventListener("click", openKvkkModal);
+if (kvkkCloseBtn) kvkkCloseBtn.addEventListener("click", closeKvkkModal);
+if (kvkkDismissBtn) kvkkDismissBtn.addEventListener("click", closeKvkkModal);
+if (kvkkAcceptBtn) {
+  kvkkAcceptBtn.addEventListener("click", () => {
+    if (kvkkConsentAck) {
+      kvkkConsentAck.checked = true;
+      renderFileQueue();
+    }
+    closeKvkkModal();
+    showKvkkToast("KVKK Aydınlatma Metni ve Veri Saklama Politikası onaylandı.");
+  });
+}
+if (kvkkModal) {
+  kvkkModal.addEventListener("click", (ev) => {
+    if (ev.target === kvkkModal) closeKvkkModal();
+  });
+}
+
+if (deleteConsentBtn) {
+  deleteConsentBtn.addEventListener("click", async () => {
+    if (!lastConsentId) return;
+    deleteConsentBtn.disabled = true;
+    try {
+      const resp = await fetch(`/api/consent/${lastConsentId}`, { method: "DELETE" });
+      const data = await resp.json().catch(() => ({}));
+      lastConsentId = null;
+      deleteConsentBtn.hidden = true;
+      const note = document.querySelector("#result-privacy-note");
+      if (note) {
+        note.textContent = "Açık rızanız geri çekildi ve eğitim amaçlı saklanan dosya sunucudan kalıcı olarak silindi.";
+      }
+      showKvkkToast(data.message || "Açık rıza kapsamındaki eğitim veriniz sunucudan kalıcı olarak silindi.");
+    } catch {
+      showKvkkToast("Eğitim verisi silinirken bağlantı hatası oluştu.");
+    } finally {
+      deleteConsentBtn.disabled = false;
+    }
+  });
+}
+
+if (clearResultBtn) {
+  clearResultBtn.addEventListener("click", () => {
+    if (autoDownloadUrl) {
+      URL.revokeObjectURL(autoDownloadUrl);
+      autoDownloadUrl = null;
+    }
+    downloadLink.removeAttribute("href");
+    queuedFiles = [];
+    autoInput.value = "";
+    renderFileQueue();
+    resultBox.hidden = true;
+    showKvkkToast("İndirme bağlantısı ve tarayıcı bellek önbelleği temizlendi.");
+  });
+}
+
+loadDesktopDownloads();
+if (manualDeleteServerBtn) {
+  manualDeleteServerBtn.addEventListener("click", async () => {
+    if (manualSession && manualSession.session_id) {
+      await deleteServerSession(manualSession.session_id);
+    } else {
+      showKvkkToast("Sunucuda aktif belge bulunmuyor; veriler zaten silinmiş.");
+    }
+    if (manualDownloadUrl) {
+      URL.revokeObjectURL(manualDownloadUrl);
+      manualDownloadUrl = null;
+    }
+    manualSession = null;
+    manualStudioBoxes = [];
+    manualUndoStack = [];
+    selectedManualId = null;
+    manualWorkspace.hidden = true;
+    manualEmptyState.hidden = false;
+    manualResultBanner.hidden = true;
+  });
+}
