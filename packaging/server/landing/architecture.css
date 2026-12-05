@@ -163,3 +163,78 @@ tr:hover td{background:var(--warm)}
 @media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}}
 
 caption.tblcap{text-align:left;margin:0 0 12px}
+
+/* ==========================================================================
+   PIPELINE FLOW — CSS-only animation (no JS; CSP script-src 'none')
+   A document token travels the 8 stages; each stage lights up in turn.
+   ========================================================================== */
+.flow{padding:56px 0 8px;border-bottom:1px solid var(--line)}
+.flow .eyebrow{margin-bottom:14px}
+.flow h2{margin:0 0 10px}
+.flow-lede{max-width:var(--readw);color:var(--ink-muted);margin:0 0 30px;font-size:15.5px}
+
+.flow-diagram{padding:6px 0 2px;overflow-x:auto}
+.flow-track{position:relative;min-width:760px;padding:26px 0 4px}
+.flow-caps{display:flex;justify-content:space-between;min-width:760px;font:11px var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--mineral-strong);margin-top:10px}
+.flow-caps span:first-child{color:var(--ink-muted)}
+
+.flow-nodes{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(8,1fr);gap:12px;position:relative}
+/* overlay layer for rail + token (an <li> so <ol> stays valid) */
+.flow-overlay{position:absolute;inset:0;pointer-events:none}
+.flow-rail{position:absolute;left:0;right:0;top:33px;height:2px;background:var(--mineral);border-radius:2px}
+.flow-fill{position:absolute;left:0;top:0;height:100%;width:0;background:var(--accent);border-radius:2px;animation:flow-fill 8s linear infinite}
+.flow-node{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;position:relative;z-index:2}
+.flow-node .dot{width:14px;height:14px;border-radius:50%;background:var(--surface);border:2px solid var(--mineral-strong);position:relative;animation:flow-dot 8s linear infinite}
+.flow-node b{font:700 11px var(--mono);color:var(--accent-text);margin-top:10px;animation:flow-step 8s linear infinite}
+.flow-node .lbl{font-size:12.5px;font-weight:700;color:var(--ink);white-space:nowrap}
+.flow-node code{font:10.5px var(--mono);color:var(--ink-muted);white-space:nowrap}
+
+/* travelling document token: passes dot centres (6.25%,18.75%,...,93.75%) */
+.flow-token{position:absolute;top:26px;left:6.25%;width:26px;height:30px;margin-left:-13px;border-radius:3px;background:var(--surface);border:1px solid var(--charcoal);z-index:3;box-shadow:0 2px 6px rgba(27,29,31,.2);animation:flow-travel 8s linear infinite}
+.flow-token::before,.flow-token::after{content:"";position:absolute;left:4px;height:2px;border-radius:1px;background:var(--mineral)}
+.flow-token::before{top:7px;right:4px}
+.flow-token::after{top:12px;right:11px}
+/* ink block that turns solid as the token is redacted */
+.flow-token{background-image:linear-gradient(var(--surface),var(--surface))}
+
+.flow-node:nth-child(1) .dot,.flow-node:nth-child(1) b{animation-delay:0s}
+.flow-node:nth-child(2) .dot,.flow-node:nth-child(2) b{animation-delay:1s}
+.flow-node:nth-child(3) .dot,.flow-node:nth-child(3) b{animation-delay:2s}
+.flow-node:nth-child(4) .dot,.flow-node:nth-child(4) b{animation-delay:3s}
+.flow-node:nth-child(5) .dot,.flow-node:nth-child(5) b{animation-delay:4s}
+.flow-node:nth-child(6) .dot,.flow-node:nth-child(6) b{animation-delay:5s}
+.flow-node:nth-child(7) .dot,.flow-node:nth-child(7) b{animation-delay:6s}
+.flow-node:nth-child(8) .dot,.flow-node:nth-child(8) b{animation-delay:7s}
+
+@keyframes flow-travel{
+  0%{left:6.25%}
+  12.5%{left:18.75%}
+  25%{left:31.25%}
+  37.5%{left:43.75%}
+  50%{left:56.25%}
+  62.5%{left:68.75%}
+  75%{left:81.25%}
+  87.5%{left:93.75%}
+  100%{left:93.75%;opacity:1}
+}
+@keyframes flow-fill{0%{width:0}100%{width:100%}}
+@keyframes flow-dot{
+  0%{border-color:var(--accent);background:var(--accent);box-shadow:0 0 0 5px var(--peach-soft)}
+  11%{border-color:var(--mineral-strong);background:var(--surface);box-shadow:none}
+  100%{border-color:var(--mineral-strong);background:var(--surface);box-shadow:none}
+}
+@keyframes flow-step{0%{color:var(--accent-hover);opacity:1}11%,100%{color:var(--accent-text);opacity:.55}}
+
+.flow-note{font-size:12.5px;color:var(--ink-muted);margin-top:16px}
+.flow-note b{color:var(--ink)}
+
+@media (max-width:760px){.flow{padding-top:40px}}
+
+/* reduced motion: static, fully-lit state (no animation) */
+@media (prefers-reduced-motion:reduce){
+  .flow-token,.flow-fill,.flow-node .dot,.flow-node b{animation:none!important}
+  .flow-fill{width:100%}
+  .flow-token{left:93.75%}
+  .flow-node .dot{border-color:var(--accent);background:var(--accent)}
+  .flow-node b{opacity:1;color:var(--accent-text)}
+}

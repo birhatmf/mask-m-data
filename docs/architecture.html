@@ -38,6 +38,32 @@
     </div>
   </div>
 
+  <!-- PIPELINE FLOW — CSS-only (CSP: script-src 'none') -->
+  <section class="flow" aria-labelledby="flow-title">
+    <span class="eyebrow">Canlı veri akışı</span>
+    <h2 id="flow-title">Bir dosya maskelemeden geçerken</h2>
+    <p class="flow-lede">Seçilen belge uzantısına göre bir masker'a dağıtılır ve aşağıdaki sekiz aşamadan geçer. Hareket eden belge simgesi işlenen dosyayı, sırayla parlayan noktalar o anda çalışan aşamayı gösterir. Tümü tek bir CSS zaman çizelgesidir — sayfada JavaScript yok.</p>
+    <div class="flow-diagram" role="img" aria-label="Sekiz aşamalı maskeleme akışı: Giriş, Çıkarım, Tespit, Birleştirme, Redaksiyon, Temizlik, Doğrulama, Rapor">
+      <div class="flow-track">
+        <ol class="flow-nodes">
+          <li class="flow-node"><span class="dot" aria-hidden="true"></span><b>01</b><span class="lbl">Giriş</span><code>formats</code></li>
+          <li class="flow-node"><span class="dot" aria-hidden="true"></span><b>02</b><span class="lbl">Çıkarım</span><code>_extract</code></li>
+          <li class="flow-node"><span class="dot" aria-hidden="true"></span><b>03</b><span class="lbl">Tespit</span><code>detect</code></li>
+          <li class="flow-node"><span class="dot" aria-hidden="true"></span><b>04</b><span class="lbl">Birleştir</span><code>merge</code></li>
+          <li class="flow-node"><span class="dot" aria-hidden="true"></span><b>05</b><span class="lbl">Redaksiyon</span><code>redact</code></li>
+          <li class="flow-node"><span class="dot" aria-hidden="true"></span><b>06</b><span class="lbl">Temizlik</span><code>strip</code></li>
+          <li class="flow-node"><span class="dot" aria-hidden="true"></span><b>07</b><span class="lbl">Doğrulama</span><code>verify</code></li>
+          <li class="flow-node"><span class="dot" aria-hidden="true"></span><b>08</b><span class="lbl">Rapor</span><code>report</code></li>
+          <li class="flow-overlay" aria-hidden="true">
+            <div class="flow-rail"><span class="flow-fill"></span></div>
+            <span class="flow-token"></span>
+          </li>
+        </ol>
+      </div>
+      <div class="flow-caps" aria-hidden="true"><span>belge girer</span><span>güvenli kopya çıkar</span></div>
+    </div>
+  </section>
+
   <div class="body">
     <!-- TOC -->
     <nav class="toc" aria-label="İçindekiler">
