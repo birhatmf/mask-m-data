@@ -1,0 +1,7 @@
+.venv/
+.venv-linux/
+__pycache__/
+*.egg-info/
+models/
+.DS_Store
+_to_delete/

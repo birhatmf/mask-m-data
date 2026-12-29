@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="maskdata" content="%TOKEN%">
+<title>Maskingmydata</title>
+<link rel="icon" href="/ui/icon.svg">
+<link rel="stylesheet" href="/ui/app.css">
+</head>
+<body>
+<header class="top">
+  <h1 class="mark" aria-label="maskingmydata"><img src="/ui/logo.svg" alt="" width="38" height="38"><span aria-hidden="true">masking<i>my</i><span id="data-word"><b>d</b><b>a</b><b>t</b><b>a</b><canvas></canvas></span></span></h1>
+  <nav class="modes" aria-label="Çalışma alanı">
+    <button type="button" id="mode-doc" aria-pressed="true">Belge</button>
+    <button type="button" id="mode-batch" aria-pressed="false">Toplu</button>
+    <button type="button" id="mode-studio" aria-pressed="false">Elle stüdyo</button>
+    <button type="button" id="mode-records" aria-pressed="false">Kayıtlar</button>
+  </nav>
+  <p class="engine" id="engine" role="status"></p>
+  <button type="button" class="plain" id="settings-open">Ayarlar</button>
+</header>
+<p class="error" id="error" role="alert" hidden></p>
+
+<main id="doc-view">
+  <section class="start" id="start">
+    <div class="sheet drop" id="drop">
+      <div class="sample" aria-hidden="true">
+        <p>Hasta Adı Soyadı: <mark class="r-hasta"><span>Ayşe Yılmaz</span><b>Hasta 1</b></mark></p>
+        <p>Kızı <mark class="r-yakin"><span>Eflin Şimşekoğlu</span><b>Hasta Yakını 1</b></mark> refakat etti.</p>
+        <p><mark class="r-hasta"><span>Ayşe</span><b>Hasta 1</b></mark> Hanım'a Parol 500 mg verildi.</p>
+        <p>Dr. <mark class="r-doktor"><span>Rojda Uçkun</span><b>Doktor 1</b></mark></p>
+      </div>
+      <h2 id="drop-title">Belgeyi buraya bırakın</h2>
+      <p>Kişiler kapanır, tanı ve ilaçlar okunur kalır. Dosya bu bilgisayardan çıkmaz.</p>
+      <button type="button" class="main" id="pick">Belge seç</button>
+      <input type="file" id="file" multiple hidden>
+      <p class="small">PDF, Word, Excel, CSV, metin, JPG, PNG, TIF. Taranmış belgeler de olur. Kopyaladığınız ekran görüntüsünü yapıştırabilirsiniz.</p>
+    </div>
+  </section>
+  <section class="work" id="work" hidden>
+    <div class="files" id="files" role="tablist" aria-label="Açık belgeler"></div>
+    <div class="deskbar">
+      <div class="seg" role="group" aria-label="Görünüm">
+        <button type="button" id="show-found" aria-pressed="true" title="V ile değiştirin">Bulunanlar</button>
+        <button type="button" id="show-result" aria-pressed="false" title="V ile değiştirin">Sonuç</button>
+      </div>
+      <div class="tools">
+        <button type="button" class="second" id="undo" title="Ctrl+Z / ⌘Z" disabled>Geri al</button>
+        <button type="button" class="plain" id="zoom-out" aria-label="Uzaklaştır">−</button>
+        <output id="zoom">%100</output>
+        <button type="button" class="plain" id="zoom-in" aria-label="Yakınlaştır">+</button>
+      </div>
+    </div>
+    <nav class="rail" id="rail" aria-label="Sayfalar" hidden></nav>
+    <div class="desk" id="desk" tabindex="-1"></div>
+    <aside class="panel" aria-label="Bulunan bilgiler">
+      <h2 id="summary"></h2>
+      <div id="notes"></div>
+      <section class="look" id="look" aria-label="Emin olunmayan yerler" hidden></section>
+      <section id="columns" class="cols" aria-labelledby="cols-title" hidden>
+        <h3 id="cols-title"></h3>
+        <p class="small">Karar bu bilgisayarda saklanır. Açık sütunda da bulunan ad ve numaralar kapanır.</p>
+        <ul id="cols-wait"></ul>
+        <details id="cols-more"><summary>Diğer sütunlar</summary><ul id="cols-rest"></ul></details>
+      </section>
+      <div id="lists"></div>
+      <form id="term" class="term">
+        <label for="term-text">Her yerde kapat</label>
+        <div class="row"><input id="term-text" autocomplete="off" placeholder="Ad, soyad ya da ifade"><button class="second">Kapat</button></div>
+        <label class="check"><input type="checkbox" id="term-keep-memory"> Sonraki belgelerde de hatırla</label>
+      </form>
+      <div class="finish">
+        <label class="check"><input type="checkbox" id="labels" checked> Kutulara "Hasta 1" gibi etiket yaz</label>
+        <label class="check" id="fake-row" hidden><input type="checkbox" id="fake"> <span>Etiket yerine gerçekçi sahte değer yaz</span></label>
+        <p class="small" id="fake-note" hidden>SQL'e her zaman sahte değer yazılır. Önizleme etiketleri gösterir.</p>
+        <button type="button" class="main" id="save" title="Ctrl+S / ⌘S">Maskeli kopyayı indir</button>
+        <button type="button" class="second" id="to-batch" hidden>Toplu listeye geri koy</button>
+        <button type="button" class="second" id="report" hidden>Maskeleme raporunu indir (PDF)</button>
+        <button type="button" class="second" id="save-all" hidden></button>
+        <p class="small" id="save-all-note" hidden></p>
+      </div>
+    </aside>
+  </section>
+  <section class="busy" id="busy" hidden role="status"><div class="sheet">
+    <svg class="machine" viewBox="0 0 560 210" aria-hidden="true">
+      <path class="belt" d="M20 179H540"/><circle class="roller" cx="30" cy="190" r="9"/><circle class="roller" cx="80" cy="190" r="9"/><circle class="roller" cx="130" cy="190" r="9"/><circle class="roller" cx="180" cy="190" r="9"/><circle class="roller" cx="380" cy="190" r="9"/><circle class="roller" cx="430" cy="190" r="9"/><circle class="roller" cx="480" cy="190" r="9"/><circle class="roller" cx="530" cy="190" r="9"/>
+      <g transform="translate(0 72)"><g class="feed in"><path class="paper" d="M0 0H62L80 18V104H0Z"/><path class="fold" d="M62 0V18H80Z"/><rect class="ln" x="10" y="14" width="40" height="5"/><rect x="10" y="30" width="48" height="10" fill="#ffe04a"/><rect class="ln" x="10" y="48" width="60" height="5"/><rect x="10" y="60" width="34" height="10" fill="#a5d0ff"/><rect class="ln" x="48" y="63" width="22" height="5"/><rect x="10" y="78" width="56" height="10" fill="#ffbdd1"/><rect class="ln" x="10" y="94" width="44" height="4"/></g><g class="feed out"><path class="paper" d="M0 0H62L80 18V104H0Z"/><path class="fold" d="M62 0V18H80Z"/><rect class="ln" x="10" y="14" width="40" height="5"/><rect x="10" y="30" width="48" height="10" fill="#14231f"/><rect class="ln" x="10" y="48" width="60" height="5"/><rect x="10" y="60" width="34" height="10" fill="#14231f"/><rect class="ln" x="48" y="63" width="22" height="5"/><rect x="10" y="78" width="56" height="10" fill="#14231f"/><rect class="ln" x="10" y="94" width="44" height="4"/></g></g>
+      <g class="engine-body">
+        <g class="piston p1"><rect x="216" y="28" width="30" height="16" rx="3"/><rect x="227" y="44" width="8" height="30"/></g><g class="piston p2"><rect x="265" y="28" width="30" height="16" rx="3"/><rect x="276" y="44" width="8" height="30"/></g><g class="piston p3"><rect x="314" y="28" width="30" height="16" rx="3"/><rect x="325" y="44" width="8" height="30"/></g>
+        <rect class="block" x="196" y="62" width="168" height="134" rx="10"/>
+        <rect class="face" x="210" y="76" width="140" height="70" rx="6"/>
+        <g class="gear g1"><rect x="244" y="86" width="8" height="10" transform="rotate(0 248 111)"/><rect x="244" y="86" width="8" height="10" transform="rotate(45 248 111)"/><rect x="244" y="86" width="8" height="10" transform="rotate(90 248 111)"/><rect x="244" y="86" width="8" height="10" transform="rotate(135 248 111)"/><rect x="244" y="86" width="8" height="10" transform="rotate(180 248 111)"/><rect x="244" y="86" width="8" height="10" transform="rotate(225 248 111)"/><rect x="244" y="86" width="8" height="10" transform="rotate(270 248 111)"/><rect x="244" y="86" width="8" height="10" transform="rotate(315 248 111)"/><circle cx="248" cy="111" r="19"/><circle class="hub" cx="248" cy="111" r="7.2"/></g><g class="gear g2"><rect x="295" y="86" width="8" height="10" transform="rotate(0 299 111)"/><rect x="295" y="86" width="8" height="10" transform="rotate(45 299 111)"/><rect x="295" y="86" width="8" height="10" transform="rotate(90 299 111)"/><rect x="295" y="86" width="8" height="10" transform="rotate(135 299 111)"/><rect x="295" y="86" width="8" height="10" transform="rotate(180 299 111)"/><rect x="295" y="86" width="8" height="10" transform="rotate(225 299 111)"/><rect x="295" y="86" width="8" height="10" transform="rotate(270 299 111)"/><rect x="295" y="86" width="8" height="10" transform="rotate(315 299 111)"/><circle cx="299" cy="111" r="19"/><circle class="hub" cx="299" cy="111" r="7.2"/></g>
+        <circle class="lamp" cx="338" cy="87" r="5"/>
+        <rect class="eye" x="232" y="158" width="96" height="11"/>
+        <rect class="eye thin" x="248" y="176" width="64" height="6"/>
+        <rect class="slot" x="192" y="70" width="8" height="112" rx="2"/><rect class="slot" x="360" y="70" width="8" height="112" rx="2"/>
+      </g>
+    </svg>
+    <p id="busy-text"></p></div></section>
+</main>
+
+
+<main id="batch-view" hidden>
+  <section class="start" id="ba-start">
+    <div class="sheet drop" id="ba-drop">
+      <h2 id="ba-title">Toplu maskeleme</h2>
+      <p>Seçtiğiniz dosyalar sırayla maskelenir, hepsini tek zip olarak indirirsiniz. Emin olunmayan yerler açık kalır; dosyayı indirmeden önce inceleyebilirsiniz.</p>
+      <div class="picks"><button type="button" class="main" id="ba-pick">Dosyaları seç</button><button type="button" class="second" id="ba-folder">Klasör seç</button></div>
+      <input type="file" id="ba-file" multiple hidden>
+      <input type="file" id="ba-dir" webkitdirectory hidden>
+      <p class="small">Dosyaları ya da klasörü buraya da bırakabilirsiniz.</p>
+    </div>
+  </section>
+  <section class="sheet records batch" id="ba-work" hidden>
+    <div class="rechead"><h2 id="ba-summary"></h2><p class="small" id="ba-skipped" role="status"></p></div>
+    <div id="ba-run" class="batchrun"><p id="ba-now" role="status"></p></div>
+    <progress id="ba-progress" max="1" value="0" aria-label="İşlenen dosya"></progress>
+    <div class="recbar">
+      <button type="button" class="second" id="ba-more">Dosya ekle</button>
+      <button type="button" class="second" id="ba-more-dir">Klasör ekle</button>
+      <button type="button" class="second" id="ba-stop">Durdur</button>
+      <button type="button" class="plain" id="ba-clear">Listeyi temizle</button>
+      <label class="check"><input type="checkbox" id="ba-labels" checked> Kutulara "Hasta 1" gibi etiket yaz</label>
+      <label class="check"><input type="checkbox" id="ba-fake"> Tablolara gerçekçi sahte değer yaz (SQL'de hep açık)</label>
+    </div>
+    <div class="tablewrap">
+      <table>
+        <thead><tr><th>Dosya</th><th>Durum</th><th>Kapatılan</th><th>Emin olunmayan</th><th><span class="sr">İşlem</span></th></tr></thead>
+        <tbody id="ba-rows"></tbody>
+      </table>
+    </div>
+    <p id="ba-warn" class="note" hidden></p>
+    <button type="button" class="main" id="ba-save">Maskeli kopyaları indir (zip)</button>
+    <p class="small">Zipi indirdiğinizde her dosya Kayıtlar sekmesine ayrı ayrı yazılır.</p>
+  </section>
+</main>
+
+<main id="studio-view" hidden>
+  <section class="start" id="st-start">
+    <div class="sheet drop" id="st-drop">
+      <h2 id="st-title">Elle maskeleme</h2>
+      <p>Otomatik tarama çalışmaz, belge hemen açılır. Yalnızca sizin çizdiğiniz kutular kalıcı olarak kapanır.</p>
+      <button type="button" class="main" id="st-pick">PDF ya da görüntü seç</button>
+      <input type="file" id="st-file" accept=".pdf,.jpg,.jpeg,.png,.tif,.tiff,.bmp,.webp" hidden>
+      <p class="small">Dosyayı buraya da bırakabilirsiniz.</p>
+    </div>
+  </section>
+  <section class="studio" id="st-work" hidden>
+    <div class="bar">
+      <div class="chips" id="st-chips" role="group" aria-label="Yeni kutunun etiketi"></div>
+      <input id="st-custom" maxlength="28" autocomplete="off" placeholder="Özel etiket" aria-label="Özel etiket" hidden>
+      <div class="tools">
+        <button type="button" class="second" id="st-undo" title="Ctrl+Z">Geri al</button>
+        <button type="button" class="plain" id="st-out" aria-label="Uzaklaştır">−</button>
+        <output id="st-zoom">%100</output>
+        <button type="button" class="plain" id="st-in" aria-label="Yakınlaştır">+</button>
+      </div>
+    </div>
+    <div class="desk" id="st-desk" tabindex="-1"></div>
+    <aside class="panel" aria-label="Çizilen kutular">
+      <h2 id="st-summary"></h2>
+      <p class="small">Sayfada sürükleyerek çizin. Seçili kutuyu Delete tuşu siler.</p>
+      <ul id="st-list"></ul>
+      <div class="finish">
+        <label class="check"><input type="checkbox" id="st-labels" checked> Kutulara etiketi yaz</label>
+        <button type="button" class="main" id="st-save">Maskeli kopyayı indir</button>
+        <button type="button" class="second" id="st-report" hidden>Maskeleme raporunu indir (PDF)</button>
+        <div class="row"><button type="button" class="second" id="st-json">Kutu listesini indir (JSON)</button><button type="button" class="plain" id="st-close">Belgeyi kapat</button></div>
+      </div>
+    </aside>
+  </section>
+</main>
+
+<main id="records-view" hidden>
+  <section class="sheet records">
+    <div class="rechead">
+      <h2>Maskeleme kayıtları</h2>
+      <p id="rec-check" class="small" role="status"></p>
+    </div>
+    <div class="recbar">
+      <div class="seg" id="rec-range" role="group" aria-label="Dönem">
+        <button type="button" data-days="0" aria-pressed="false">Bugün</button>
+        <button type="button" data-days="29" aria-pressed="true">Son 30 gün</button>
+        <button type="button" data-days="" aria-pressed="false">Tümü</button>
+      </div>
+      <button type="button" class="second" id="rec-find">Dosyanın kaydını bul</button>
+      <input type="file" id="rec-file" hidden>
+      <button type="button" class="second" id="rec-excel">Excel olarak indir</button>
+    </div>
+    <p class="found" id="rec-found" role="status" hidden></p>
+    <div class="tablewrap" id="rec-wrap">
+      <table>
+        <thead><tr><th>Kayıt</th><th>Zaman</th><th>Maskeleyen</th><th>Belge</th><th>Kapatılan</th><th>Açık bırakılan</th><th><span class="sr">Rapor</span></th></tr></thead>
+        <tbody id="rec-rows"></tbody>
+      </table>
+    </div>
+    <p id="rec-empty" hidden></p>
+    <p class="small">Belgelerdeki kişisel bilgiler kayda yazılmaz, yalnızca kaç yerin kapandığı tutulur. Kayıtlar bu bilgisayarda kalır.</p>
+  </section>
+</main>
+
+<div class="veil" id="veil" hidden><p>Bırakın, belgelerin yanına eklensin</p></div>
+<div class="toast" id="toast" role="status" hidden><span id="toast-text"></span><button type="button" id="toast-act" hidden></button></div>
+
+<dialog id="settings">
+  <form method="dialog">
+    <h2>Ayarlar</h2>
+    <label for="s-always">Her zaman kapat</label>
+    <textarea id="s-always" rows="4" placeholder="Her satıra bir ifade"></textarea>
+    <label for="s-keep">Asla kapatma</label>
+    <textarea id="s-keep" rows="4" placeholder="Her satıra bir ifade"></textarea>
+    <fieldset><legend>Açık kalabilecek bilgiler</legend><div id="s-kinds" class="kinds"></div></fieldset>
+    <label class="check"><input type="checkbox" id="s-dates"> Muayene ve rapor tarihleri dahil tüm tarihleri kapat</label>
+    <fieldset><legend>Maskeleme raporu</legend>
+      <label class="under" for="s-user">Raporda görünecek ad</label>
+      <input id="s-user" class="field" maxlength="60" autocomplete="off">
+      <label class="check"><input type="checkbox" id="s-names"> Kayıtlara dosya adını da yaz</label>
+      <p class="small">Dosya adlarınızda hasta ya da müşteri adı geçiyorsa kapalı bırakın.</p>
+    </fieldset>
+    <fieldset id="s-menu" hidden><legend>Sağ tık menüsü</legend>
+      <p class="small" id="s-menu-text"></p>
+      <button type="button" class="second" id="s-menu-btn"></button>
+    </fieldset>
+    <div class="row end"><button value="cancel" class="plain">Vazgeç</button><button value="ok" class="main">Ayarları kaydet</button></div>
+    <p class="small">Yalnızca bu bilgisayarda saklanır. Yeni açılan belgelere uygulanır.</p>
+  </form>
+</dialog>
+<dialog id="pw">
+  <form method="dialog">
+    <h2 id="pw-title"></h2>
+    <label for="pw-input">PDF parolası</label>
+    <input id="pw-input" type="password" class="field" autocomplete="off">
+    <div class="row end"><button value="cancel" class="plain" formnovalidate>Vazgeç</button><button value="ok" class="main">Belgeyi aç</button></div>
+  </form>
+</dialog>
+<script src="/ui/app.js"></script>
+<script src="/ui/studio.js"></script>
+<script src="/ui/records.js"></script>
+<script src="/ui/batch.js"></script>
+<script src="/ui/anim.js"></script>
+</body>
+</html>
